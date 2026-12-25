@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 1 进行中（M1-01 / M1-02 已验收提交；下一张派发 M1-03A 学习记忆与混合评价引擎）`
+- **当前阶段**：`Phase 1 进行中（M1-01 / M1-02 / M1-03A 已验收提交；下一张派发 M1-03B 教学轮次协调器与 7 类动作执行）`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -35,8 +35,8 @@
 |---|---|---|---|---|---|
 | `M1-01` | 领域核心（DAG校验 / 证据与掌握度状态机 / 8级护栏 / Tier-1判题） | Codex | [M1-01](docs/tasks/M1-01-domain-core-dag-mastery-policy-grading.md) | `[x]` | `M0-01` |
 | `M1-02` | 教材解析、来源与 DAG 严校验拆解引擎及路径 API | Codex | [M1-02](docs/tasks/M1-02-ingestion-and-mastery-path-api.md) | `[x]` | `M1-01` |
-| `M1-03A` | 学习记忆账本、统一混合评价引擎、服务端提示与幂等评分 | Codex | [M1-03A](docs/tasks/M1-03A-memory-and-evaluation-engine.md) | `[ ]` | `M1-02`（**下一张派发**） |
-| `M1-03B` | 教学轮次协调器（Orchestrator）、受约束规划（含快速通道）与 7 类动作执行 | Codex | [M1-03B](docs/tasks/M1-03B-orchestrator-planner-and-executor.md) | `[ ]` | `M1-03A` |
+| `M1-03A` | 学习记忆账本、统一混合评价引擎、服务端提示与幂等评分 | Codex | [M1-03A](docs/tasks/M1-03A-memory-and-evaluation-engine.md) | `[x]` | `M1-02` |
+| `M1-03B` | 教学轮次协调器（Orchestrator）、受约束规划（含快速通道）与 7 类动作执行 | Codex | [M1-03B](docs/tasks/M1-03B-orchestrator-planner-and-executor.md) | `[ ]` | `M1-03A`（**下一张派发**） |
 | `M1-03C` | 会话/测验 REST & SSE 路由、轮次持久化、断流恢复与闭环集成测试 | Codex | [M1-03C](docs/tasks/M1-03C-session-sse-api-and-recovery.md) | `[ ]` | `M1-03B` |
 | `M1-04` | MVP 高级感学习工作台联调（含恢复、提示、终态与真实浏览器验收） | Codex | [M1-04](docs/tasks/M1-04-mvp-learning-studio-ui.md) | `[ ]` | `M0-02`, `M1-03C` |
 
@@ -83,3 +83,4 @@
 - **2026-12-25 (`M1-01` 验收通过)**：独立 Review 全部 10 个文件（`backend/app/domain/` 5 文件 + 5 组测试，含 5,120 种 idle 护栏组合不变量验证与上标防误判），首轮审核发现 `PublicDecisionSummary` 缺失 `kp_id` 后已完成补丁复核；`ruff` 全绿、`pytest` 99/99 通过。已确认两条衔接约定：`M1-03A` 调用 `apply_evaluation_update` 时传升序完整有效计分历史；`M1-03B` 协调器优先拦截 `course_completed` 与 `all_remaining_deferred` 终态。
 - **2026-12-25 (契约增量：显性三档分层与动态难度)**：在 `docs/architecture.md`、`docs/frontend-design-spec.md` 与 `M1-02 / M1-03B / M1-04` 补齐 `LearnerLevel`、`DifficultyLevel`、`SessionPublic.learner_level`、`PublicDecisionSummary.target_difficulty` 及入课参数（均带安全默认值，不改 DB Schema）。`M1-02` 审核时核对是否已同步该扩展，并在 `M1-04` 顺手同步 `frontend/src/types/tutor.ts`。
 - **2026-12-25 (`M1-02` 验收通过)**：独立 Review 全部 9 个新增/修改文件并复跑 `ruff` 与 `pytest`（130/130 通过）。同步完成了 `26b56ad` 三档学生层次适配，真实 `deepseek-flash` 实测同一份《一元一次方程》教材按 `beginner`（10 KP）与 `advanced`（8 KP）动态产出差异化路径并全过 DAG/来源校验；PyMuPDF 线程锁、防公式截断分块、防路径穿越、无写锁长事务均严格达标。
+- **2026-12-25 (`M1-03A` 验收通过)**：独立 Review 全部 9 个新增/修改文件，首轮审核揪出 `_contains_private_text` 对单字母选项与短数字的 STEM 提示/反馈误杀问题，Codex 修复并追加 37 项正反回归用例后复跑 `ruff` 全绿、`pytest` 201/201 通过。共享 `Database` 封装、并发提示合并与竞态保护、原子抢占判题、旧题快照重放及费曼追问 `ungraded` 零惩罚全部达标。

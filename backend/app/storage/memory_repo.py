@@ -1,0 +1,165 @@
+"""Append-only learning evidence and scoped reads for teaching context."""
+
+import json
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from aiosqlite import Connection
+
+from app.domain.models import (
+    AssessmentKind,
+    AttemptRecord,
+    EvidenceType,
+    Identifier,
+    Model,
+    Verdict,
+)
+from app.storage.course_repo import load_path
+from app.storage.database import Database, fetch_one
+
+SCORING_KINDS = {
+    AssessmentKind.RECALL,
+    AssessmentKind.APPLICATION,
+    AssessmentKind.TRANSFER,
+}
+SCORES = {Verdict.CORRECT: 1.0, Verdict.PARTIAL: 0.5, Verdict.INCORRECT: 0.0}
+
+
+class Evidence(Model):
+    path_id: Identifier
+    session_id: Identifier
+    kp_id: Identifier
+    thread_id: Identifier = "main"
+    turn_id: Identifier | None = None
+    assessment_id: Identifier | None = None
+    assessment_kind: AssessmentKind | None = None
+    evidence_type: EvidenceType
+    is_independent: bool = False
+    is_scoring_evidence: bool = False
+    payload: dict
+
+
+async def insert_evidence(conn: Connection, event: Evidence) -> str:
+    """Also usable inside the orchestrator's own atomic write."""
+    verdict = event.payload.get("verdict")
+    evaluation = event.evidence_type == EvidenceType.EVALUATION_RECORD
+    if event.is_scoring_evidence and not (
+        evaluation
+        and event.is_independent
+        and event.assessment_id
+        and event.assessment_kind in SCORING_KINDS
+        and verdict in SCORES
+    ):
+        raise ValueError("Invalid scoring evidence")
+    key = str(uuid4())
+    await conn.execute(
+        """INSERT INTO learning_evidence(
+        id,path_id,session_id,thread_id,turn_id,kp_id,assessment_id,assessment_kind,
+        evidence_type,is_independent,is_scoring_evidence,score,payload_json,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            key,
+            event.path_id,
+            event.session_id,
+            event.thread_id,
+            event.turn_id,
+            event.kp_id,
+            event.assessment_id,
+            event.assessment_kind,
+            event.evidence_type,
+            event.is_independent,
+            event.is_scoring_evidence,
+            SCORES.get(verdict) if evaluation else None,
+            json.dumps(event.payload, ensure_ascii=False),
+            datetime.now(UTC).isoformat(),
+        ),
+    )
+    return key
+
+
+async def scoring_history(
+    conn: Connection, path_id: str, kp_id: str
+) -> list[AttemptRecord]:
+    rows = await conn.execute_fetchall(
+        """
+        SELECT assessment_id,assessment_kind,json_extract(payload_json,'$.verdict') AS verdict,
+               is_independent,is_scoring_evidence
+        FROM learning_evidence
+        WHERE path_id=? AND kp_id=? AND evidence_type='evaluation_record'
+          AND is_independent=1 AND is_scoring_evidence=1 AND voided=0
+          AND assessment_id IS NOT NULL AND assessment_kind IN ('recall','application','transfer')
+          AND json_extract(payload_json,'$.verdict') IN ('correct','partial','incorrect')
+        ORDER BY created_at,rowid""",
+        (path_id, kp_id),
+    )
+    return [AttemptRecord(**dict(row)) for row in rows]
+
+
+class MemoryRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    async def append_evidence(self, **fields) -> str:
+        event = Evidence(**fields)
+        async with self.db.write() as conn:
+            return await insert_evidence(conn, event)
+
+    async def list_scoring_attempts(
+        self, path_id: str, kp_id: str
+    ) -> list[AttemptRecord]:
+        async with self.db.connection() as conn:
+            return await scoring_history(conn, path_id, kp_id)
+
+    async def context_data(
+        self, session_id: str, path_id: str, kp_id: str, thread_id: str
+    ):
+        async with self.db.read() as conn:
+            data = await load_path(conn, path_id, session_id)
+            kp = next(
+                (
+                    k
+                    for m in data.path.modules
+                    for k in m.knowledge_points
+                    if k.id == kp_id
+                ),
+                None,
+            )
+            if kp is None:
+                raise LookupError("知识点不属于当前路径")
+            source = await fetch_one(
+                conn, "SELECT chunks_json FROM courses WHERE id=?", data.path.course_id
+            )
+            # Select only conversational text. Never load card blocks, decisions, answer keys or rubrics.
+            messages = await conn.execute_fetchall(
+                """
+                WITH history AS (
+                    SELECT role,content_md,seq_no,
+                        dense_rank() OVER (ORDER BY last_seq DESC) AS recent
+                    FROM (
+                        SELECT role,content_md,seq_no,
+                            MAX(seq_no) OVER (PARTITION BY COALESCE(turn_id,id)) AS last_seq
+                        FROM messages WHERE session_id=? AND thread_id=?
+                        AND role IN ('user','assistant') AND status='completed' AND content_md!=''
+                    )
+                )
+                SELECT role,content_md FROM history WHERE recent<=10 ORDER BY seq_no""",
+                (session_id, thread_id),
+            )
+            feedback = await fetch_one(
+                conn,
+                """SELECT verdict,error_type,feedback_md FROM quiz_interactions
+                WHERE session_id=? AND path_id=? AND kp_id=? AND thread_id=? AND status='graded'
+                ORDER BY graded_at DESC,rowid DESC LIMIT 1""",
+                session_id,
+                path_id,
+                kp_id,
+                thread_id,
+            )
+        chunks = {c["chunk_id"]: c for c in json.loads(source["chunks_json"])}
+        return (
+            kp,
+            data.states[kp_id],
+            [chunks[key] for key in kp.source_chunk_ids],
+            [dict(row) for row in messages],
+            dict(feedback) if feedback else None,
+        )

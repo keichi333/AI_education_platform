@@ -1,8 +1,6 @@
 """Course persistence. Callers finish all model work before entering these methods."""
 
-import asyncio
 import json
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -29,7 +27,7 @@ from app.domain.models import (
     SessionPublic,
 )
 from app.domain.policy import select_next_kp
-from app.storage.database import connect_database, short_transaction
+from app.storage.database import Database, fetch_one
 
 
 class CourseSummary(Model):
@@ -100,13 +98,8 @@ class _Path:
         )
 
 
-async def _one(conn, sql, *params):
-    async with conn.execute(sql, params) as cursor:
-        return await cursor.fetchone()
-
-
-async def _load_path(conn, path_id: str) -> _Path:
-    row = await _one(conn, "SELECT * FROM mastery_paths WHERE id=?", path_id)
+async def load_path(conn, path_id: str, session_id: str | None = None) -> _Path:
+    row = await fetch_one(conn, "SELECT * FROM mastery_paths WHERE id=?", path_id)
     if row is None:
         raise MissingPath("学习路径不存在")
     path = MasteryPathPublic(
@@ -119,12 +112,14 @@ async def _load_path(conn, path_id: str) -> _Path:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
-    session = await _one(
+    session = await fetch_one(
         conn,
         """SELECT id,path_id,mode,interaction_state,active_kp_id,created_at,updated_at,
         COALESCE(json_extract(learner_profile_json,'$.learner_level'),'beginner') AS learner_level
-        FROM sessions WHERE path_id=? ORDER BY updated_at DESC,id LIMIT 1""",
+        FROM sessions WHERE path_id=? AND (? IS NULL OR id=?) ORDER BY updated_at DESC,id LIMIT 1""",
         path_id,
+        session_id,
+        session_id,
     )
     if session is None:
         raise MissingPath("学习会话不存在")
@@ -144,10 +139,11 @@ async def _load_path(conn, path_id: str) -> _Path:
 
 
 async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
-    row = await _one(
+    row = await fetch_one(
         conn,
         """SELECT id AS quiz_id,kp_id,message_id,assessment_kind,question_type,
-        prompt_md,options_json,status,assistance_used,hint_text,user_answer
+        prompt_md,options_json,status,assistance_used,
+        CASE WHEN assistance_used=1 THEN hint_text END AS hint_text,user_answer
         FROM quiz_interactions WHERE session_id=? AND thread_id='main'
         AND status IN ('awaiting_input','grading')""",
         session_id,
@@ -161,19 +157,7 @@ async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
 
 class CourseRepository:
     def __init__(self, path: str, memory: aiosqlite.Connection | None = None):
-        self.path = path
-        self.memory = memory
-        self._lock = asyncio.Lock()
-
-    @asynccontextmanager
-    async def _connection(self):
-        if self.memory is not None:
-            # An in-memory database lives on one connection, including across requests.
-            async with self._lock:
-                yield self.memory
-        else:
-            async with connect_database(self.path) as conn:
-                yield conn
+        self.db = Database(path, memory)
 
     async def save_course(
         self,
@@ -221,7 +205,7 @@ class CourseRepository:
                 path, session, {key: KPState(kp_id=key) for key in ids}
             ).public(course.to_public())
             encoded = json.dumps([m.model_dump() for m in modules], ensure_ascii=False)
-        async with self._connection() as conn, short_transaction(conn):
+        async with self.db.write() as conn:
             await conn.execute(
                 """INSERT INTO courses(id,title,learning_goal,source_filename,source_format,
                 raw_text,chunks_json,status,error_message,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
@@ -246,7 +230,7 @@ class CourseRepository:
         return result
 
     async def list_courses(self) -> list[CourseSummary]:
-        async with self._connection() as conn:
+        async with self.db.connection() as conn:
             rows = await conn.execute_fetchall("""
                 SELECT c.id AS course_id,p.id AS path_id,s.id AS session_id,c.title,c.learning_goal,
                     c.status,c.updated_at,COUNT(k.kp_id) AS total,
@@ -271,29 +255,24 @@ class CourseRepository:
         return summaries
 
     async def get_path(self, path_id: str) -> PathSnapshot:
-        async with self._connection() as conn:
-            # One consistent read snapshot, without taking a writer reservation.
-            await conn.execute("BEGIN")
-            try:
-                data = await _load_path(conn, path_id)
-                row = await _one(
-                    conn,
-                    """SELECT id,title,learning_goal,source_filename,source_format,
+        async with self.db.read() as conn:
+            data = await load_path(conn, path_id)
+            row = await fetch_one(
+                conn,
+                """SELECT id,title,learning_goal,source_filename,source_format,
                     json_array_length(chunks_json) AS chunk_count,status,error_message,created_at,updated_at
                     FROM courses WHERE id=?""",
-                    data.path.course_id,
-                )
-                quiz = await _active_quiz(conn, data.session.id)
-            finally:
-                await conn.rollback()
+                data.path.course_id,
+            )
+            quiz = await _active_quiz(conn, data.session.id)
         snapshot = data.public(CoursePublic(**dict(row)))
         return PathSnapshot(**snapshot.model_dump(), active_quiz=quiz)
 
     async def select_kp(
         self, path_id: str, kp_id: str, action: str
     ) -> SelectKpResponse:
-        async with self._connection() as conn, short_transaction(conn):
-            data = await _load_path(conn, path_id)
+        async with self.db.write() as conn:
+            data = await load_path(conn, path_id)
             if kp_id not in data.states:
                 raise MissingPath("知识点不属于该路径")
             if data.session.interaction_state in ("generating", "grading"):

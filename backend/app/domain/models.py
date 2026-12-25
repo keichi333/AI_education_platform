@@ -395,7 +395,10 @@ class QuizContract(_QuizFields):
             if self.status == "graded"
             else _QuizFields.model_fields
         )
-        return QuizCardPublic(**self.model_dump(include=set(fields)))
+        data = self.model_dump(include=set(fields))
+        if not self.assistance_used:
+            data["hint_text"] = None
+        return QuizCardPublic(**data)
 
 
 class ContentBlockEnvelope(Model):

@@ -1,8 +1,48 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiosqlite
+
+
+class Database:
+    """Share one instance across repositories, especially for :memory:."""
+
+    def __init__(self, path: str, memory: aiosqlite.Connection | None = None):
+        self.path = path
+        self.memory = memory
+        self._lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def connection(self) -> AsyncIterator[aiosqlite.Connection]:
+        if self.memory is not None:
+            async with self._lock:
+                yield self.memory
+        else:
+            async with connect_database(self.path) as conn:
+                yield conn
+
+    @asynccontextmanager
+    async def write(self) -> AsyncIterator[aiosqlite.Connection]:
+        async with self.connection() as conn, short_transaction(conn):
+            yield conn
+
+    @asynccontextmanager
+    async def read(self) -> AsyncIterator[aiosqlite.Connection]:
+        async with self.connection() as conn:
+            await conn.execute("BEGIN")
+            try:
+                yield conn
+            finally:
+                await conn.rollback()
+
+
+async def fetch_one(
+    conn: aiosqlite.Connection, sql: str, *params
+) -> aiosqlite.Row | None:
+    async with conn.execute(sql, params) as cursor:
+        return await cursor.fetchone()
 
 
 @asynccontextmanager

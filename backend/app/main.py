@@ -7,10 +7,14 @@ from pydantic import BaseModel
 
 from app.api import courses, paths
 from app.config import BACKEND, Settings
+from app.engine.evaluator import Evaluator
 from app.engine.llm_client import LLMClient, OpenAICompatLLMClient
+from app.memory.service import MemoryService
 from app.storage.course_repo import CourseRepository
 from app.storage.database import connect_database
+from app.storage.memory_repo import MemoryRepository
 from app.storage.migrations import run_migrations
+from app.storage.quiz_repo import QuizRepository
 
 
 class Health(BaseModel):
@@ -70,6 +74,10 @@ def create_app(
                 client = OpenAICompatLLMClient(config)
                 app.state.llm_client = client
                 stack.push_async_callback(client.close)
+            db = app.state.course_repo.db
+            app.state.memory_service = MemoryService(MemoryRepository(db))
+            app.state.quiz_repo = QuizRepository(db)
+            app.state.evaluator = Evaluator(app.state.quiz_repo, app.state.llm_client)
             yield
 
     app = FastAPI(lifespan=lifespan)
