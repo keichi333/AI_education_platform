@@ -340,6 +340,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
 - `SessionInteractionState`: `"idle" | "generating" | "awaiting_quiz" | "awaiting_retell" | "awaiting_probe" | "grading" | "completed"`
 - `TeachingAction`: `"DIAGNOSE_PROBE" | "EXPLAIN_CONCEPT" | "SOCRATIC_QUESTION" | "FEYNMAN_RETELL" | "POP_QUIZ" | "REMEDIATE_PREREQ" | "ADVANCE_NEXT"`
 - `ScaffoldingLevel`: `"low" | "medium" | "high"`
+- `LearnerLevel`: `"beginner" | "intermediate" | "advanced"`（基础入门 / 有一定基础 / 基础扎实）
+- `DifficultyLevel`: `"easy" | "medium" | "hard"`（基础巩固 / 常规应用 / 变式迁移）
 - `VisualMode`: `"none" | "step_svg" | "interactive_widget"`（Phase 1 固定 `"none"`）
 - `DecisionSource`: `"llm_planner" | "guardrail_fastpath" | "user_intent_fastpath" | "fallback"`
 - `AssessmentKind`: `"diagnostic" | "socratic" | "recall" | "application" | "feynman" | "transfer"`
@@ -409,10 +411,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
     mode: "study" | "feynman" | "remediation";
     interaction_state: SessionInteractionState;
     active_kp_id: string | null;
+    learner_level: LearnerLevel;   // 仅暴露公开的分层档位，不泄露完整内部画像
     created_at: string;
     updated_at: string;
   }
   ```
+- `LearnerProfile`（服务端内部结构，存于 `sessions.learner_profile_json`，自动映射教学策略与默认难度）：
+  - `learner_level: LearnerLevel`（默认 `"beginner"`）
+  - `prior_knowledge: string`（可选的一句话前置背景说明，默认 `""`）
+  - `teaching_strategy: "teach_first" | "probe_first"`（`advanced` 默认自动映射为 `"probe_first"`，`beginner` / `intermediate` 默认 `"teach_first"`）
 - `MisconceptionItem`:
   ```ts
   {
@@ -481,6 +488,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
     action: TeachingAction;
     visual_mode: VisualMode;
     scaffolding_level: ScaffoldingLevel;
+    target_difficulty: DifficultyLevel;
     decision_source: DecisionSource;
     allowed_actions: TeachingAction[];
     rationale: string;
@@ -513,7 +521,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
 - `GET /api/v1/health` → `{ status: "ok", llm_configured: bool, model: str, db_version: int }`
 - `GET /api/v1/samples` → `[{ sample_id, title, description, filename, recommended_goal }]`
 - `POST /api/v1/courses/ingest`
-  - 支持 `multipart/form-data`（`file` + `learning_goal` + 可选 `title`）或 `application/json`（`raw_text` 或 `sample_id` + `learning_goal` + 可选 `title`）。
+  - 支持 `multipart/form-data`（`file` + `learning_goal` + 可选 `title` + 可选 `learner_level` 默认 `"beginner"` + 可选 `prior_knowledge`）或 `application/json`（`raw_text` 或 `sample_id` + `learning_goal` + 可选 `title` + 可选 `learner_level` + 可选 `prior_knowledge`）。
+  - 分层拆解要求：`learner_level` 必须透传给动态拆解 Prompt（`beginner` 拆细前置铺垫、`intermediate` 概念与应用均衡、`advanced` 合并基础琐碎点并强化原理深挖与迁移标准），并写入 `sessions.learner_profile_json`（`advanced` 自动设 `teaching_strategy="probe_first"`）。
   - 返回 `{ course, mastery_path, kp_states, session, path_progress_pct, course_completed, all_remaining_deferred }`。
   - 若文档解析为空、格式损坏或 DAG/来源校验经 1 次统一纠错后仍失败，返回明确 `422` 错误并将失败记录标记 `status='failed'` + `error_message`（禁止返回残缺/伪造路径）。
 - `GET /api/v1/courses` → `[{ course_id, path_id, session_id, title, learning_goal, status, path_progress_pct, updated_at }]`

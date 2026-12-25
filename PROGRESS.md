@@ -14,6 +14,7 @@
   3. **数据库与幂等（D1/D2）**：8 张核心表（含 `teaching_turns`）+ 轻量迁移 + 短事务 WAL + `request_id` 幂等 + `assessment_id` 唯一计分约束 + `assessment_kind` 区分独立应用证据。
   4. **双层状态机与 8 级护栏（D3/D4）**：分离 `KPState.learning_stage` 与 `Session.interaction_state`，冻结 Layer-1 优先级消除死锁，支持受 Layer-1 约束的确定性快速通道（D6）。
   5. **完整契约与工单拆分（D7/D8）**：冻结完整前后端共享 DTO、服务端 `/hint` 接口、SSE 断流恢复、`intent=start|continue|message`，并将 `M1-03` 拆为 `A / B / C` 三阶段审核。
+  6. **显性三档分层与动态难度（V1.1 增量）**：不改数据库表结构，利用 `sessions.learner_profile_json` 支持 `learner_level`（`beginner | intermediate | advanced`）+ `prior_knowledge` + `target_difficulty`（`easy | medium | hard`），使同一份教材针对不同基础学生动态产出不同路径粒度、开场策略（`teach_first` vs `probe_first`）、讲解深度与出题难度。
 
 ---
 
@@ -80,3 +81,4 @@
 - **2026-12-25 (`M0-01` 验收通过)**：独立 Review 全部 14 个交付文件并复跑 `uv run ruff check .` 与 `uv run pytest`（15/15 全绿）。8 表迁移、WAL 短事务、部分唯一索引、`deepseek-flash` 思考模式开关与单次纠错流水线均严格符合 V1.1。后续衔接提示：`M1-01` 的 `DAGValidationError` 需继承 `ValueError` 以便复用 `complete_json` 统一纠错；`M1-02` 接入请求级短连接时可在 `lifespan` 完成迁移后即关闭迁移连接并挂 `app.state.settings`。
 - **2026-12-25 (`M0-02` 验收通过)**：独立 Review 全部 19 个前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（12/12）与 `pnpm build` 全绿。V1.1 共享 DTO（含 `cc35fe0` 新增的 4 项公开类型）、POST SSE 分片与中止解析、50ms 流式未闭合公式防闪烁与三栏响应式学术工作台设计系统均一次达标。后续衔接提示：`M1-04` 将有状态侧栏面板接入 `StudioShell` 时可按需懒渲染抽屉副本以避免双挂载重复副作用。
 - **2026-12-25 (`M1-01` 验收通过)**：独立 Review 全部 10 个文件（`backend/app/domain/` 5 文件 + 5 组测试，含 5,120 种 idle 护栏组合不变量验证与上标防误判），首轮审核发现 `PublicDecisionSummary` 缺失 `kp_id` 后已完成补丁复核；`ruff` 全绿、`pytest` 99/99 通过。已确认两条衔接约定：`M1-03A` 调用 `apply_evaluation_update` 时传升序完整有效计分历史；`M1-03B` 协调器优先拦截 `course_completed` 与 `all_remaining_deferred` 终态。
+- **2026-12-25 (契约增量：显性三档分层与动态难度)**：在 `docs/architecture.md`、`docs/frontend-design-spec.md` 与 `M1-02 / M1-03B / M1-04` 补齐 `LearnerLevel`、`DifficultyLevel`、`SessionPublic.learner_level`、`PublicDecisionSummary.target_difficulty` 及入课参数（均带安全默认值，不改 DB Schema）。`M1-02` 审核时核对是否已同步该扩展，并在 `M1-04` 顺手同步 `frontend/src/types/tutor.ts`。

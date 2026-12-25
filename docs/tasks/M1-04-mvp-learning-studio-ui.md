@@ -18,7 +18,7 @@
 1. **零摩擦课程导入与切换 (`frontend/src/components/ingest/CourseIngestView.tsx`)**：
    - 居中大留白优雅画布：支持拖拽/选择 `.md` / `.txt` / `.pdf` 文件或粘贴教材原文；
    - 从 `GET /api/v1/samples` 动态展示 2 份内置演示教材一键试用入口（清楚标明“实时动态拆解”）；
-   - 输入学习目标并提交后展示克制的平滑不确定进度反馈（不造假百分比）；导入失败时清晰展示后端 `error_message` 并保留用户输入；
+   - 输入学习目标，提供极简的三档学习者基础分段选择器（`基础入门 beginner` / `有一定基础 intermediate` / `基础扎实 advanced`）与可选的一行前置背景说明，提交后展示克制的平滑不确定进度反馈（不造假百分比）；导入失败时清晰展示后端 `error_message` 并保留用户输入；
    - 导入成功后无缝进入三栏工作台并自动以 `intent = "start"` 触发首轮导学（不渲染假用户气泡）；
    - 支持切换历史已有课程续学。
 2. **左侧 Mastery Path 主路径面板 (`frontend/src/components/mastery-path/MasteryPathSidebar.tsx`)**：
@@ -28,7 +28,7 @@
 3. **中间主线教学流 (`frontend/src/components/chat/TeachingStream.tsx` & `QuizCard.tsx`)**：
    - 顶部极简上下文条：当前模块 / 当前知识点名称 / 当前 `learning_stage` 胶囊 + 「暂缓跳过」按钮；
    - **文档流消息列表**：
-     - AI 消息采用书籍级全宽排版（`MarkdownMath` 流式合帧 + 未闭合公式延迟防闪烁），每条消息顶部附低调可折叠单行「本轮教学决策」（展开可见 `action`, `decision_source`, `allowed_actions`, `rationale`）；
+     - AI 消息采用书籍级全宽排版（`MarkdownMath` 流式合帧 + 未闭合公式延迟防闪烁），每条消息顶部附低调可折叠单行「本轮教学决策」（展开可见 `action`, `decision_source`, `scaffolding_level`, `target_difficulty`, `allowed_actions`, `rationale`）；
      - 严格按 `turn_id` 隔离迟到 SSE 事件，杜绝切换课程或断流重连时的内容串台；
      - 自动平滑跟随底部，用户主动向上回看时不强抢滚动条。
    - **嵌入式随堂练习卡 (`QuizCard.tsx`)**：

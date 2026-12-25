@@ -18,13 +18,15 @@
 ## 2. 具体交付清单
 
 1. **Layer-2 受约束规划器 (`backend/app/engine/planner.py`)**：
-   - 先执行 `domain/policy.py` 的 `compute_policy_constraints(...)` 拿到 `PolicyConstraints`；
+   - 从 `sessions.learner_profile_json` 读取 `learner_level`、`prior_knowledge` 与 `teaching_strategy` 并传入 `domain/policy.py` 的 `compute_policy_constraints(...)` 拿到 `PolicyConstraints`；
+   - 结合 `learner_level` + 当前掌握状态/连错次数计算合理的 `target_difficulty`（`easy | medium | hard`：如 `beginner` 或连错 ≥2 倾向 `easy` + `high` 脚手架，`advanced` 或掌握度较高倾向 `hard` + `low` 脚手架）；
    - **确定性快速通道（D6）**：
      - 若 `len(constraints.allowed_actions) == 1` → 直接返回 `guardrail_fastpath` 决策（0 LLM 耗时）；
      - 若传入 `action_hint` 且在 `constraints.allowed_actions` 中 → 直接返回 `user_intent_fastpath` 决策（0 LLM 耗时）；
-   - 其余多候选场景调用 DeepSeek（关闭思考模式，256–512 tokens，仅传 `planner_summary`），通过 `complete_json` 输出 `PedagogicalDecision`；
+   - 其余多候选场景调用 DeepSeek（关闭思考模式，256–512 tokens，仅传 `planner_summary` 与 `learner_level`），通过 `complete_json` 输出 `PedagogicalDecision`（含 `scaffolding_level` 与 `target_difficulty`）；
    - **硬兜底**：若模型返回越界动作或 JSON 纠错后仍失败，强制回退至 `constraints.recommended_action`（`decision_source = "fallback"`），确保 Layer-1 100% 不可绕过。
 2. **动作级教学 Prompt 库 (`backend/app/engine/prompts.py`)**：
+   - 所有动作 Prompt 必须接收并适配 `learner_level`、`scaffolding_level` 与 `target_difficulty`（例如：`beginner` 多用生活类比、分步拆解、基础单步题；`advanced` 直击核心原理、反例辨析与综合变式迁移题，少废话）。
    - 为全部 7 类 `TeachingAction` 编写精炼、克制、教学法严谨的中文 Prompt（`PROMPT_VERSION = "v1.1"`）：
      - `DIAGNOSE_PROBE`：1 个精短摸底题，并同时产出后台 `diagnostic_probe` 评估契约；
      - `EXPLAIN_CONCEPT`：紧扣教材原文切片，清晰结构 + 直觉类比 + LaTeX 公式（若是 P3 连错补救则显式换视角分步拆解）；
