@@ -1,21 +1,25 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.api import courses, paths
+from app.api import courses, paths, quizzes, sessions
+from app.api.quizzes import ServiceUnavailableError
 from app.config import BACKEND, Settings
 from app.engine.evaluator import Evaluator
 from app.engine.llm_client import LLMClient, OpenAICompatLLMClient
 from app.engine.orchestrator import TeachingOrchestrator
 from app.memory.service import MemoryService
-from app.storage.course_repo import CourseRepository
+from app.storage.course_repo import CourseRepository, MissingPath, SelectionConflict
 from app.storage.database import connect_database
 from app.storage.memory_repo import MemoryRepository
 from app.storage.migrations import run_migrations
-from app.storage.quiz_repo import QuizRepository
+from app.storage.quiz_repo import QuizConflict, QuizNotFound, QuizRepository
+from app.storage.turn_repo import SessionNotFound, TurnConflict
 
 
 class Health(BaseModel):
@@ -49,6 +53,50 @@ def list_samples() -> list[Sample]:
             )
         )
     return samples
+
+
+def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code, content={"code": code, "message": message}
+    )
+
+
+def _validation_message(exc: RequestValidationError) -> str:
+    errors = exc.errors()
+    if not errors:
+        return "请求参数无效"
+    return str(errors[0].get("msg", "请求参数无效")).removeprefix("Value error, ")
+
+
+def _register_exception_handlers(app: FastAPI) -> None:
+    mappings: list[tuple[type[Exception], int, str]] = [
+        (SessionNotFound, 404, "session_not_found"),
+        (QuizNotFound, 404, "quiz_not_found"),
+        (MissingPath, 404, "path_not_found"),
+        (TurnConflict, 409, "turn_conflict"),
+        (QuizConflict, 409, "quiz_conflict"),
+        (SelectionConflict, 409, "selection_conflict"),
+        (ValueError, 422, "validation_error"),
+        (ServiceUnavailableError, 503, "service_unavailable"),
+    ]
+    for exc_type, status_code, code in mappings:
+
+        async def _handler(
+            _request: Request,
+            exc: Exception,
+            *,
+            _status: int = status_code,
+            _code: str = code,
+        ) -> JSONResponse:
+            return _error_response(_status, _code, str(exc))
+
+        app.add_exception_handler(exc_type, _handler)
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_handler(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return _error_response(422, "validation_error", _validation_message(exc))
 
 
 def create_app(
@@ -95,8 +143,11 @@ def create_app(
             yield
 
     app = FastAPI(lifespan=lifespan)
+    _register_exception_handlers(app)
     app.include_router(courses.router, prefix="/api/v1")
     app.include_router(paths.router, prefix="/api/v1")
+    app.include_router(sessions.router, prefix="/api/v1")
+    app.include_router(quizzes.router, prefix="/api/v1")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[s.strip() for s in config.cors_origins.split(",") if s.strip()],

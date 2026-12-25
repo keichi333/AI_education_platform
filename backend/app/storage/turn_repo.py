@@ -6,13 +6,20 @@ from datetime import UTC, datetime
 from time import perf_counter
 from uuid import uuid4
 
+from pydantic import Field
+
 from app.domain.mastery import apply_exposure_update, apply_probe_update
 from app.domain.models import (
+    ChatMessagePublic,
     ContentBlockEnvelope,
     EvidenceType,
+    KPStatePublic,
     LearnerProfile,
+    Model,
     PublicDecisionSummary,
+    QuizCardPublic,
     QuizContract,
+    SessionPublic,
 )
 from app.domain.models import TeachingAction as A
 from app.engine.prompts import PROMPT_VERSION
@@ -33,6 +40,100 @@ class TurnConflict(RuntimeError):
 
 class SessionNotFound(LookupError):
     pass
+
+
+class SessionMessagesSnapshot(Model):
+    session: SessionPublic
+    messages: list[ChatMessagePublic]
+    active_quiz: QuizCardPublic | None
+    kp_states: list[KPStatePublic]
+    path_progress_pct: float = Field(ge=0, le=100)
+    course_completed: bool
+    all_remaining_deferred: bool
+
+
+async def load_session_messages(
+    db: Database, session_id: str, thread_id: str = "main"
+) -> SessionMessagesSnapshot:
+    if not thread_id.strip():
+        raise ValueError("thread_id 不能为空")
+    async with db.read() as conn:
+        session_row = await fetch_one(
+            conn, "SELECT path_id FROM sessions WHERE id=?", session_id
+        )
+        if session_row is None:
+            raise SessionNotFound("会话不存在")
+        data = await load_path(conn, session_row["path_id"], session_id)
+        selection = data.selection()
+        active_row = await fetch_one(
+            conn,
+            """SELECT id FROM quiz_interactions WHERE session_id=? AND thread_id=?
+            AND status IN ('awaiting_input','grading')""",
+            session_id,
+            thread_id,
+        )
+        active_quiz = (
+            (await read_quiz(conn, active_row["id"])).quiz.to_public()
+            if active_row
+            else None
+        )
+        rows = await conn.execute_fetchall(
+            """SELECT id,turn_id,thread_id,seq_no,role,kp_id,status,content_md,
+            blocks_json,decision_json,created_at
+            FROM messages WHERE session_id=? AND thread_id=?
+            ORDER BY seq_no ASC""",
+            (session_id, thread_id),
+        )
+        messages: list[ChatMessagePublic] = []
+        for row in rows:
+            blocks: list[ContentBlockEnvelope] = []
+            for raw_block in json.loads(row["blocks_json"]):
+                envelope = ContentBlockEnvelope.model_validate(raw_block)
+                if envelope.type == "quiz_card":
+                    quiz_row = await fetch_one(
+                        conn,
+                        "SELECT id FROM quiz_interactions WHERE id=? AND session_id=?",
+                        envelope.block_id,
+                        session_id,
+                    )
+                    if quiz_row is not None:
+                        envelope = envelope.model_copy(
+                            update={
+                                "payload": (await read_quiz(conn, quiz_row["id"]))
+                                .quiz.to_public()
+                                .model_dump(mode="json")
+                            }
+                        )
+                blocks.append(envelope)
+            decision = (
+                PublicDecisionSummary.model_validate_json(row["decision_json"])
+                if row["decision_json"]
+                else None
+            )
+            messages.append(
+                ChatMessagePublic(
+                    id=row["id"],
+                    turn_id=row["turn_id"],
+                    thread_id=row["thread_id"],
+                    seq_no=row["seq_no"],
+                    role=row["role"],
+                    kp_id=row["kp_id"],
+                    status=row["status"],
+                    content_md=row["content_md"],
+                    blocks=blocks,
+                    decision=decision,
+                    created_at=row["created_at"],
+                )
+            )
+        return SessionMessagesSnapshot(
+            session=selection.session,
+            messages=messages,
+            active_quiz=active_quiz,
+            kp_states=selection.kp_states,
+            path_progress_pct=selection.path_progress_pct,
+            course_completed=selection.course_completed,
+            all_remaining_deferred=selection.all_remaining_deferred,
+        )
 
 
 def now():

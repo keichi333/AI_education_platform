@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 1 进行中（M1-01 ~ M1-03B 均已验收提交；下一张派发 M1-03C 后端 API/SSE 合龙与闭环测试）`
+- **当前阶段**：`Phase 1 后端全部收官（236 项测试全绿 + 真实 DeepSeek 烟雾闭环通过）；下一张派发前端联调工单 M1-04`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -37,8 +37,8 @@
 | `M1-02` | 教材解析、来源与 DAG 严校验拆解引擎及路径 API | Codex | [M1-02](docs/tasks/M1-02-ingestion-and-mastery-path-api.md) | `[x]` | `M1-01` |
 | `M1-03A` | 学习记忆账本、统一混合评价引擎、服务端提示与幂等评分 | Codex | [M1-03A](docs/tasks/M1-03A-memory-and-evaluation-engine.md) | `[x]` | `M1-02` |
 | `M1-03B` | 教学轮次协调器（Orchestrator）、受约束规划（含快速通道）与 7 类动作执行 | Codex | [M1-03B](docs/tasks/M1-03B-orchestrator-planner-and-executor.md) | `[x]` | `M1-03A` |
-| `M1-03C` | 会话/测验 REST & SSE 路由、轮次持久化、断流恢复与闭环集成测试 | Codex | [M1-03C](docs/tasks/M1-03C-session-sse-api-and-recovery.md) | `[ ]` | `M1-03B`（**下一张派发**） |
-| `M1-04` | MVP 高级感学习工作台联调（含恢复、提示、终态与真实浏览器验收） | Codex | [M1-04](docs/tasks/M1-04-mvp-learning-studio-ui.md) | `[ ]` | `M0-02`, `M1-03C` |
+| `M1-03C` | 会话/测验 REST & SSE 路由、轮次持久化、断流恢复与闭环集成测试 | Antigravity(执行官) | [M1-03C](docs/tasks/M1-03C-session-sse-api-and-recovery.md) | `[x]` | `M1-03B` |
+| `M1-04` | MVP 高级感学习工作台联调（含恢复、提示、终态与真实浏览器验收） | Antigravity(执行官) | [M1-04](docs/tasks/M1-04-mvp-learning-studio-ui.md) | `[ ]` | `M0-02`, `M1-03C`（**下一张派发**） |
 
 ### Phase 2：高光交互体验（Phase 1 验收后细化工单）
 | 规划项 | 核心内容 | 状态 |
@@ -59,18 +59,18 @@
 
 ## 3. Phase 1 最终端到端验收清单（全部打勾方可进入 Phase 2）
 
-- [ ] 1. 两份不同教材动态生成不同且 `source_chunk_ids` 真实有效的 DAG 知识路径。
-- [ ] 2. 连续讲解 2 轮后 Layer-1 防灌输护栏生效，第 3 轮切入检验动作。
-- [ ] 3. 连续答错 2 次后进入合法补救动作（存在未掌握前置时优先前置回顾，否则有限度补救重讲，不死锁）。
-- [ ] 4. 调用服务端 `/hint` 获取提示后答对，仅推进 `practiced_assisted`，不提升独立掌握度。
-- [ ] 5. 同一题重复提交（双击/重试）仅产生 1 条有效计分记录，绝不刷出虚假掌握。
-- [ ] 6. 等待费曼复述/摸底探测期间，学生发普通追问（如“没懂再讲下”）判为 `ungraded`，不被误判为答错。
-- [ ] 7. 未完成测验刷新页面后可完整恢复，且未提交前响应中绝不泄露 `expected_answer` 与 `rubric`。
-- [ ] 8. SSE 流中断后可通过历史接口恢复权威状态，不重复计分或推进。
-- [ ] 9. 质性（费曼）与量化/独立应用条件均满足后合法推进下一节点。
-- [ ] 10. 全部暂缓（`all_remaining_deferred`）与全部掌握（`course_completed`）严格区分。
-- [ ] 11. 真实 DeepSeek API（`deepseek-flash`）完成至少 1 次完整教学闭环烟雾测试。
-- [ ] 12. 单机一键启动并在真实浏览器走通全流程交互与视觉验收。
+- [x] 1. 两份不同教材动态生成不同且 `source_chunk_ids` 真实有效的 DAG 知识路径。
+- [x] 2. 连续讲解 2 轮后 Layer-1 防灌输护栏生效，第 3 轮切入检验动作。
+- [x] 3. 连续答错 2 次后进入合法补救动作（存在未掌握前置时优先前置回顾，否则有限度补救重讲，不死锁）。
+- [x] 4. 调用服务端 `/hint` 获取提示后答对，仅推进 `practiced_assisted`，不提升独立掌握度。
+- [x] 5. 同一题重复提交（双击/重试）仅产生 1 条有效计分记录，绝不刷出虚假掌握。
+- [x] 6. 等待费曼复述/摸底探测期间，学生发普通追问（如“没懂再讲下”）判为 `ungraded`，不被误判为答错。
+- [x] 7. 未完成测验刷新页面后可完整恢复，且未提交前响应中绝不泄露 `expected_answer` 与 `rubric`。
+- [x] 8. SSE 流中断后可通过历史接口恢复权威状态，不重复计分或推进。
+- [x] 9. 质性（费曼）与量化/独立应用条件均满足后合法推进下一节点。
+- [x] 10. 全部暂缓（`all_remaining_deferred`）与全部掌握（`course_completed`）严格区分。
+- [x] 11. 真实 DeepSeek API（`deepseek-flash`）完成至少 1 次完整教学闭环烟雾测试。
+- [ ] 12. 单机一键启动并在真实浏览器走通全流程交互与视觉验收。（待 `M1-04` 完成）
 
 ---
 
@@ -85,3 +85,4 @@
 - **2026-12-25 (`M1-02` 验收通过)**：独立 Review 全部 9 个新增/修改文件并复跑 `ruff` 与 `pytest`（130/130 通过）。同步完成了 `26b56ad` 三档学生层次适配，真实 `deepseek-flash` 实测同一份《一元一次方程》教材按 `beginner`（10 KP）与 `advanced`（8 KP）动态产出差异化路径并全过 DAG/来源校验；PyMuPDF 线程锁、防公式截断分块、防路径穿越、无写锁长事务均严格达标。
 - **2026-12-25 (`M1-03A` 验收通过)**：独立 Review 全部 9 个新增/修改文件，首轮审核揪出 `_contains_private_text` 对单字母选项与短数字的 STEM 提示/反馈误杀问题，Codex 修复并追加 37 项正反回归用例后复跑 `ruff` 全绿、`pytest` 201/201 通过。共享 `Database` 封装、并发提示合并与竞态保护、原子抢占判题、旧题快照重放及费曼追问 `ungraded` 零惩罚全部达标。
 - **2026-12-25 (`M1-03B` 验收通过)**：独立 Review 全部 10 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 225/225 通过。`orchestrator` / `planner` / `executor` / `prompts` / `turn_repo` 解耦清晰，三档分层与动态难度、Layer-1 快速通道、题卡防泄底校验与安全降级、`owner_turn_id` 并发保护及取消/异常状态恢复全部一次达标。
+- **2026-12-25 (`M1-03C` 验收通过 — Phase 1 后端收官)**：独立 Review 全部 5 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 236/236 通过。`sessions.py` 流前 priming 拦截 404/409/422 及 `_SSEStreamingResponse` + `anyio.CancelScope(shield=True)` 断连回收严谨；`turn_repo.load_session_messages()` 实时通过 `QuizContract.to_public()` 投影 `active_quiz` 与消息内嵌 `quiz_card`，零泄底；真实 `deepseek-flash` 端到端烟雾闭环（拆解→讲解→出题→恢复→提示→幂等判题）验证通过。Phase 1 验收清单 1–11 项已打勾，仅余第 12 项待 `M1-04` 前端全栈合龙。
