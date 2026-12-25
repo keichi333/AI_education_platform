@@ -351,6 +351,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
 
 ### 4.2 核心结构 DTO
 - `TextChunk`: `{ chunk_id: string, page_or_section: string, heading: string, text: string }`
+- `CoursePublic`（公开课程元数据，**严禁下发 `raw_text` 与 `chunks_json`**）：
+  ```ts
+  {
+    id: string;
+    title: string;
+    learning_goal: string;
+    source_filename: string;
+    source_format: "markdown" | "pdf" | "text";
+    chunk_count: number;
+    status: "parsing" | "ready" | "failed";
+    error_message: string | null;
+    created_at: string;
+    updated_at: string;
+  }
+  ```
 - `KnowledgePoint`:
   ```ts
   {
@@ -371,6 +386,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
     order: number;                 // 从 1 开始严格递增
     objective: string;             // 一句话模块能力目标
     knowledge_points: KnowledgePoint[];
+  }
+  ```
+- `MasteryPathPublic`（将数据库 `modules_json` 反序列化为 `modules`）：
+  ```ts
+  {
+    id: string;
+    course_id: string;
+    title: string;
+    modules: LearningModule[];
+    current_kp_id: string | null;
+    revision: number;
+    created_at: string;
+    updated_at: string;
+  }
+  ```
+- `SessionPublic`（公开会话元数据，**严禁下发内部 `summary_memory_json` 与原始 `learner_profile_json`**）：
+  ```ts
+  {
+    id: string;
+    path_id: string;
+    mode: "study" | "feynman" | "remediation";
+    interaction_state: SessionInteractionState;
+    active_kp_id: string | null;
+    created_at: string;
+    updated_at: string;
   }
   ```
 - `MisconceptionItem`:
@@ -480,6 +520,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_scoring_evidence_per_assessment
 - `GET /api/v1/paths/{path_id}` → `{ course, mastery_path, kp_states, session, active_quiz, path_progress_pct, course_completed, all_remaining_deferred }`
 - `POST /api/v1/paths/{path_id}/select-kp`
   - 请求体：`{ kp_id: string, action: "focus" | "defer" | "undefer" }`
+  - 响应体（`SelectKpResponse`）：`{ path_id: string, current_kp_id: string | null, active_kp_id: string | null, session: SessionPublic, kp_states: KPStatePublic[], path_progress_pct: number, course_completed: boolean, all_remaining_deferred: boolean }`
   - 语义：`focus` 仅更新 `sessions.active_kp_id`（允许学生自由回看或切换到就绪节点，不伪造掌握度）；`defer` 标记暂缓并自动将推荐指针移向下一未暂缓未掌握节点；`undefer` 恢复暂缓节点并设为当前聚焦节点。
 
 ### 5.2 会话恢复与 SSE 流式教学 API
