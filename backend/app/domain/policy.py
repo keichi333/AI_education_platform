@@ -34,6 +34,29 @@ def select_next_kp(
     return None
 
 
+def review_constraints() -> PolicyConstraints:
+    """After completion, allow review without reopening the teaching loop."""
+    return PolicyConstraints(
+        allowed_actions=[Action.EXPLAIN_CONCEPT],
+        recommended_action=Action.EXPLAIN_CONCEPT,
+        mandatory_guidance=["课程已完成，仅回答学生的复习问题，不出新题或推进路径。"],
+        course_completed=True,
+    )
+
+
+def clarification_constraints(
+    interaction_state: SessionInteractionState,
+) -> PolicyConstraints:
+    """P0 permits clarification only. This cannot count as a teaching exposure."""
+    if interaction_state not in ("awaiting_quiz", "awaiting_probe", "awaiting_retell"):
+        raise ValueError("Clarification requires a pending interaction")
+    return PolicyConstraints(
+        allowed_actions=[Action.EXPLAIN_CONCEPT],
+        recommended_action=Action.EXPLAIN_CONCEPT,
+        mandatory_guidance=["仅澄清当前问题，保留原题，等待独立作答。"],
+    )
+
+
 def compute_policy_constraints(
     kp: KnowledgePoint,
     state: KPState,

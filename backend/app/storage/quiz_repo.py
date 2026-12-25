@@ -184,7 +184,7 @@ class QuizRepository:
             return (await read_quiz(conn, quiz_id)).quiz
 
     async def claim_for_grading(
-        self, quiz_id: str, submit_request_id: str
+        self, quiz_id: str, submit_request_id: str, *, owner_turn_id: str | None = None
     ) -> Interaction:
         if not submit_request_id.strip():
             raise ValueError("Empty submission ID")
@@ -199,16 +199,33 @@ class QuizRepository:
             )
             if updated.rowcount != 1:
                 raise QuizConflict("交互已关闭或正在判题")
+            if owner_turn_id is not None:
+                owner = await fetch_one(
+                    conn,
+                    """SELECT 1 FROM teaching_turns
+                    WHERE id=? AND session_id=? AND thread_id=? AND kp_id=? AND status='running'""",
+                    owner_turn_id,
+                    item.session_id,
+                    item.thread_id,
+                    item.quiz.kp_id,
+                )
+                if not owner or item.waiting_state == "awaiting_quiz":
+                    raise QuizConflict("当前轮次无权评价该交互")
+                allowed = ("generating", "generating")
+            else:
+                allowed = ("idle", item.waiting_state)
             session = await conn.execute(
                 """UPDATE sessions SET interaction_state='grading',updated_at=?
-                WHERE id=? AND interaction_state IN ('idle',?)""",
-                (datetime.now(UTC).isoformat(), item.session_id, item.waiting_state),
+                WHERE id=? AND interaction_state IN (?,?)""",
+                (datetime.now(UTC).isoformat(), item.session_id, *allowed),
             )
             if session.rowcount != 1:
                 raise QuizConflict("会话正在执行其他操作")
             return await read_quiz(conn, quiz_id)
 
-    async def release_claim(self, item: Interaction) -> None:
+    async def release_claim(
+        self, item: Interaction, *, resume_turn: bool = False
+    ) -> None:
         async with self.db.write() as conn:
             updated = await conn.execute(
                 """UPDATE quiz_interactions SET status='awaiting_input',submit_request_id=NULL
@@ -216,7 +233,11 @@ class QuizRepository:
                 (item.quiz.quiz_id, item.request_id),
             )
             if updated.rowcount:
-                await set_session_state(conn, item.session_id, item.waiting_state)
+                await set_session_state(
+                    conn,
+                    item.session_id,
+                    "generating" if resume_turn else item.waiting_state,
+                )
 
     async def mark_hint_used(self, quiz_id: str, hint_text: str) -> str:
         if not hint_text.strip():

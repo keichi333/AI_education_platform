@@ -141,7 +141,14 @@ def _safe_hint(quiz: QuizContract, text: str) -> None:
 
 
 class Evaluator:
-    def __init__(self, repo: QuizRepository, llm_client: LLMClient | None):
+    def __init__(
+        self,
+        repo: QuizRepository,
+        llm_client: LLMClient | None,
+        *,
+        owner_turn_id: str | None = None,
+    ):
+        self.owner_turn_id = owner_turn_id
         self.repo = repo
         self.client = llm_client
         self._hint_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
@@ -242,7 +249,10 @@ class Evaluator:
     ) -> GradeResult:
         # Only the ID crosses the trust boundary. Re-read assistance and rubric from SQLite.
         result = await self._evaluate(
-            quiz_contract.quiz_id, str(uuid4()), user_message, conversation=True
+            quiz_contract.quiz_id,
+            self.owner_turn_id or str(uuid4()),
+            user_message,
+            conversation=True,
         )
         if not isinstance(result, GradeResult):
             raise QuizConflict("请使用测验入口")
@@ -251,7 +261,9 @@ class Evaluator:
     async def _evaluate(
         self, quiz_id: str, request_id: str, answer: str, *, conversation: bool
     ):
-        item = await self.repo.claim_for_grading(quiz_id, request_id)
+        item = await self.repo.claim_for_grading(
+            quiz_id, request_id, owner_turn_id=self.owner_turn_id
+        )
         try:
             if conversation != (item.waiting_state != "awaiting_quiz"):
                 raise QuizConflict("评价入口与交互类型不匹配")
@@ -264,7 +276,9 @@ class Evaluator:
         except BaseException:
             # Cancellation, transport or persistence errors must not strand the claim.
             if item.quiz.status == "grading":
-                await self.repo.release_claim(item)
+                await self.repo.release_claim(
+                    item, resume_turn=self.owner_turn_id is not None
+                )
             raise
 
     async def _replay(self, item: Interaction, conversation: bool):
@@ -319,7 +333,9 @@ class Evaluator:
             data = await load_path(conn, item.path_id, item.session_id)
             if grade.verdict != Verdict.UNGRADED:
                 await _apply_grade(conn, item, data, grade, now)
-            await set_session_state(conn, item.session_id, "idle")
+            await set_session_state(
+                conn, item.session_id, "generating" if self.owner_turn_id else "idle"
+            )
             if conversation:
                 return grade
 
@@ -369,7 +385,11 @@ class Evaluator:
             ),
         )
         await set_session_state(
-            conn, item.session_id, "idle" if skip else item.waiting_state
+            conn,
+            item.session_id,
+            "generating"
+            if self.owner_turn_id
+            else ("idle" if skip else item.waiting_state),
         )
 
 

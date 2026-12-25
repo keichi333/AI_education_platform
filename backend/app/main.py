@@ -9,6 +9,7 @@ from app.api import courses, paths
 from app.config import BACKEND, Settings
 from app.engine.evaluator import Evaluator
 from app.engine.llm_client import LLMClient, OpenAICompatLLMClient
+from app.engine.orchestrator import TeachingOrchestrator
 from app.memory.service import MemoryService
 from app.storage.course_repo import CourseRepository
 from app.storage.database import connect_database
@@ -78,6 +79,19 @@ def create_app(
             app.state.memory_service = MemoryService(MemoryRepository(db))
             app.state.quiz_repo = QuizRepository(db)
             app.state.evaluator = Evaluator(app.state.quiz_repo, app.state.llm_client)
+            planner_client = None
+            if llm_client is None and config.llm_api_key and config.llm_planner_model:
+                planner_client = OpenAICompatLLMClient(
+                    config, model=config.llm_planner_model
+                )
+                stack.push_async_callback(planner_client.close)
+            app.state.orchestrator = TeachingOrchestrator(
+                db,
+                app.state.memory_service,
+                app.state.quiz_repo,
+                app.state.llm_client,
+                planner_client,
+            )
             yield
 
     app = FastAPI(lifespan=lifespan)

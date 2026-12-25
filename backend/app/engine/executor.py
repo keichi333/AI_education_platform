@@ -1,0 +1,168 @@
+"""Generate one validated interaction or stream one teaching action."""
+
+import json
+import re
+from uuid import uuid4
+
+from pydantic import Field
+
+from app.domain.grading import deterministic_grade
+from app.domain.models import (
+    AssessmentKind,
+    Identifier,
+    LearnerProfile,
+    Model,
+    PolicyConstraints,
+    PublicDecisionSummary,
+    QuestionType,
+    QuizContract,
+    QuizOption,
+    Verdict,
+)
+from app.domain.models import TeachingAction as A
+from app.engine import prompts
+from app.engine.evaluator import _safe_hint
+from app.engine.llm_client import LLMCallOptions, LLMClient
+
+
+class QuizDraft(Model):
+    question_type: QuestionType
+    prompt_md: Identifier
+    options: list[QuizOption] = Field(default_factory=list)
+    expected_answer: Identifier
+    accepted_answers: list[str] = Field(default_factory=list)
+    rubric: str = ""
+    explanation: Identifier
+
+
+def validate_quiz(quiz: QuizContract) -> None:
+    if not quiz.prompt_md.strip() or not quiz.expected_answer.strip():
+        raise ValueError("题干与标准答案不能为空")
+    if quiz.question_type == QuestionType.SINGLE_CHOICE:
+        keys = {o.key.casefold() for o in quiz.options}
+        texts = {o.text.strip().casefold() for o in quiz.options}
+        if (
+            len(keys) < 2
+            or len(keys) != len(quiz.options)
+            or len(texts) != len(quiz.options)
+            or "" in texts
+            or quiz.expected_answer not in {o.key for o in quiz.options}
+        ):
+            raise ValueError("单选题需要至少两个互异非空选项，标准答案必须是有效选项键")
+        if any(
+            not re.fullmatch("[A-Za-z]", o.key)
+            or re.search(r"[✅✓✔]|[（(]正确[)）]", o.text)
+            for o in quiz.options
+        ):
+            raise ValueError("请使用单个字母作为选项键且不标记正误")
+        correct = next(o for o in quiz.options if o.key == quiz.expected_answer)
+        if any(
+            a.strip().casefold()
+            not in {correct.key.casefold(), correct.text.strip().casefold()}
+            for a in quiz.accepted_answers
+        ):
+            raise ValueError("单选题只能有一个正确选项")
+    elif quiz.question_type in (QuestionType.NUMERIC, QuestionType.SHORT_ANSWER):
+        if quiz.options:
+            raise ValueError("非单选题不能带选项")
+        if quiz.question_type == QuestionType.SHORT_ANSWER and not quiz.rubric.strip():
+            raise ValueError("简答题必须包含评分标准")
+    else:
+        raise ValueError("随堂练习题型非法")
+    if quiz.question_type != QuestionType.SHORT_ANSWER:
+        check = deterministic_grade(quiz, quiz.expected_answer)
+        if check is None or check.verdict != Verdict.CORRECT:
+            raise ValueError("标准答案无法确定性判定")
+    _safe_hint(quiz, quiz.prompt_md)
+    if re.search(
+        r"(?:参考答案|标准答案|正确答案|答案解析)\s*(?:是|为|[:：])", quiz.prompt_md
+    ):
+        raise ValueError("题干不能包含答案或解析")
+
+
+def execution_messages(
+    decision: PublicDecisionSummary,
+    profile: LearnerProfile,
+    constraints: PolicyConstraints,
+    context: dict,
+    *,
+    clarifying=False,
+):
+    if decision.action not in constraints.allowed_actions:
+        raise ValueError("Action outside guardrail")
+    instruction = prompts.CLARIFY if clarifying else prompts.ACTIONS[decision.action]
+    payload = {
+        **context,
+        **profile.model_dump(mode="json"),
+        "scaffolding_level": decision.scaffolding_level,
+        "target_difficulty": decision.target_difficulty,
+        "mandatory_guidance": constraints.mandatory_guidance,
+    }
+    if decision.action == A.POP_QUIZ:
+        payload["assessment_kind"] = quiz_kind(decision, constraints)
+    return [
+        {"role": "system", "content": prompts.BASE + "\n" + instruction},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ]
+
+
+def quiz_kind(decision, constraints):
+    if constraints.assessment_kind:
+        return constraints.assessment_kind
+    return (
+        AssessmentKind.TRANSFER
+        if decision.target_difficulty == "hard"
+        else AssessmentKind.APPLICATION
+    )
+
+
+async def generate_quiz(
+    client: LLMClient,
+    messages,
+    decision: PublicDecisionSummary,
+    constraints: PolicyConstraints,
+    message_id: str,
+) -> QuizContract:
+    identity = {
+        "quiz_id": str(uuid4()),
+        "message_id": message_id,
+        "kp_id": decision.kp_id,
+        "assessment_kind": quiz_kind(decision, constraints),
+    }
+
+    def validate(draft: QuizDraft):
+        validate_quiz(QuizContract(**identity, **draft.model_dump()))
+
+    draft, _ = await client.complete_json(
+        messages,
+        QuizDraft,
+        LLMCallOptions(max_tokens=1536, json_mode=True),
+        domain_validator=validate,
+    )
+    return QuizContract(**identity, **draft.model_dump())
+
+
+def stream_action(client: LLMClient, messages):
+    return client.stream_text(
+        messages, LLMCallOptions(temperature=0.4, max_tokens=2048)
+    )
+
+
+def conversation_contract(
+    action: A, kp, content: str, message_id: str
+) -> QuizContract | None:
+    if action not in (A.DIAGNOSE_PROBE, A.FEYNMAN_RETELL):
+        return None
+    retell = action == A.FEYNMAN_RETELL
+    return QuizContract(
+        quiz_id=str(uuid4()),
+        kp_id=kp.id,
+        message_id=message_id,
+        assessment_kind=AssessmentKind.FEYNMAN if retell else AssessmentKind.DIAGNOSTIC,
+        question_type=QuestionType.FEYNMAN_RETELL
+        if retell
+        else QuestionType.DIAGNOSTIC_PROBE,
+        prompt_md=content,
+        expected_answer=kp.summary,
+        rubric=kp.mastery_criteria,
+    )

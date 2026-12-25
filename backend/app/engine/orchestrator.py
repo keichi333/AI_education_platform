@@ -1,0 +1,310 @@
+"""Transport-independent teaching turns. Close the iterator on disconnect."""
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import aclosing
+from dataclasses import dataclass
+
+from openai import OpenAIError
+
+from app.domain.dag import find_unmastered_prerequisites
+from app.domain.models import DecisionSource
+from app.domain.models import TeachingAction as A
+from app.domain.policy import review_constraints, select_next_kp
+from app.engine import executor, planner
+from app.engine.evaluator import Evaluator, _safe_hint
+from app.engine.llm_client import LLMClient, StructuredOutputError
+from app.memory.service import MemoryService
+from app.storage import turn_repo
+from app.storage.course_repo import load_path
+from app.storage.database import Database
+from app.storage.quiz_repo import QuizRepository, waiting_state
+from app.storage.turn_repo import Turn
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class OrchestratorEvent:
+    event: str
+    data: dict
+
+
+class _Meter:
+    """Per-turn metrics, including the structured client's correction attempt."""
+
+    def __init__(self, client, turn):
+        self.client = client
+        self.turn = turn
+
+    def _start(self):
+        if self.client is None:
+            raise RuntimeError("LLM unavailable")
+        self.turn.call_count += 1
+        self.turn.model = getattr(self.client, "model", None)
+
+    async def complete_json(self, *args, **kwargs):
+        self._start()
+        try:
+            result, metrics = await self.client.complete_json(*args, **kwargs)
+        except StructuredOutputError as error:
+            self._record(error.metrics)
+            raise
+        self._record(metrics)
+        return result, metrics
+
+    def _record(self, metrics):
+        self.turn.model = metrics.model
+        self.turn.retries += metrics.retry_count
+        self.turn.call_count += metrics.retry_count
+
+    def stream_text(self, messages, options):
+        self._start()
+        return self.client.stream_text(messages, options)
+
+
+async def _text(client, messages, turn):
+    if turn.text:
+        yield turn.text
+        return
+    stream = executor.stream_action(client, messages)
+    try:
+        if turn.pending:
+            # Validate the whole clarification before exposing any partial answer.
+            text = "".join([chunk async for chunk in stream])
+            try:
+                _safe_hint(turn.pending, text)
+            except ValueError:
+                text = "请指出需要澄清的词语或符号，原问题仍在等待作答。"
+            yield text
+        else:
+            async for delta in stream:
+                if delta:
+                    yield delta
+    finally:
+        if hasattr(stream, "aclose"):
+            await stream.aclose()
+
+
+class TeachingOrchestrator:
+    def __init__(
+        self,
+        db: Database,
+        memory: MemoryService,
+        quiz_repo: QuizRepository,
+        llm_client: LLMClient | None,
+        planner_client: LLMClient | None = None,
+    ):
+        self.db = db
+        self.memory = memory
+        self.quiz_repo = quiz_repo
+        self.client = llm_client
+        self.planner_client = planner_client or llm_client
+
+    async def _prepare(self, turn, client, content, hint):
+        pending = turn.pending
+        if pending and waiting_state(pending.assessment_kind) != "awaiting_quiz":
+            evaluator = Evaluator(self.quiz_repo, client, owner_turn_id=turn.id)
+            await evaluator.evaluate_conversational_response(pending, content)
+            current = await self.quiz_repo.get_quiz(pending.quiz_id)
+            turn.pending = current if current.status == "awaiting_input" else None
+
+        turn.phase = "plan"
+        async with self.db.read() as conn:
+            data = await load_path(conn, turn.path_id, turn.session_id)
+        modules = data.path.modules
+        points = {kp.id: kp for m in modules for kp in m.knowledge_points}
+        kp = points[turn.kp_id]
+        waiting = waiting_state(turn.pending.assessment_kind) if turn.pending else None
+        rules = planner.constraints_for(kp, data, turn.profile, waiting_state=waiting)
+        if rules.all_remaining_deferred:
+            turn.mode = "deferred"
+            turn.text = "剩余知识点均已暂缓。请在学习路径中选择一个暂缓节点恢复学习。"
+        elif (
+            rules.course_completed
+            and turn.original_state == "completed"
+            and turn.intent == "message"
+        ):
+            turn.mode = "review"
+            rules = review_constraints()
+        elif rules.course_completed:
+            turn.mode = "completed"
+            turn.text = f"已掌握全课 {len(points)} 个知识点，包括「{kp.name}」。你可以在学习路径中选择任意节点回顾。"
+        elif waiting:
+            turn.mode = "clarify"
+
+        context = {}
+        summary = {}
+        if turn.pending:
+            context = {"question": turn.pending.prompt_md, "student_message": content}
+        elif not turn.text:
+            ctx = await self.memory.build_turn_context(
+                turn.session_id, turn.path_id, kp.id, turn.thread_id
+            )
+            summary = ctx.planner_summary
+            context = ctx.executor_context
+
+        turn.decision = await planner.plan(
+            _Meter(self.planner_client, turn),
+            turn.id,
+            turn.profile,
+            data.states[kp.id],
+            rules,
+            summary,
+            hint,
+        )
+        turn.phase = "execute"
+        if turn.text:
+            return kp, None, None
+        action = turn.decision.action
+        if action == A.REMEDIATE_PREREQ:
+            ref = find_unmastered_prerequisites(kp.id, modules, data.states)[0]
+            prior = await self.memory.build_turn_context(
+                turn.session_id, turn.path_id, ref, turn.thread_id
+            )
+            context["prerequisite"] = {
+                key: prior.executor_context[key]
+                for key in ("knowledge_point", "source_chunks")
+            }
+        elif action == A.ADVANCE_NEXT:
+            turn.next_id = select_next_kp(modules, data.states, exclude_kp_id=kp.id)
+            if turn.next_id:
+                context["next_kp"] = points[turn.next_id].model_dump(mode="json")
+            else:
+                context["path_status"] = "尚未结课，请先恢复暂缓的前置节点。"
+
+        messages = executor.execution_messages(
+            turn.decision, turn.profile, rules, context, clarifying=bool(waiting)
+        )
+        if action != A.POP_QUIZ:
+            return kp, messages, None
+        try:
+            quiz = await executor.generate_quiz(
+                client, messages, turn.decision, rules, turn.message_id
+            )
+        except (StructuredOutputError, OpenAIError, TimeoutError):
+            logger.warning("Quiz generation failed for turn %s", turn.id)
+            for alternative in (A.SOCRATIC_QUESTION, A.EXPLAIN_CONCEPT):
+                if alternative in rules.allowed_actions:
+                    turn.decision = turn.decision.model_copy(
+                        update={
+                            "action": alternative,
+                            "decision_source": DecisionSource.FALLBACK,
+                            "rationale": "改用另一种方式巩固当前知识点。",
+                        }
+                    )
+                    return (
+                        kp,
+                        executor.execution_messages(
+                            turn.decision, turn.profile, rules, context
+                        ),
+                        None,
+                    )
+            raise
+        return kp, None, quiz
+
+    async def run_teaching_turn(
+        self,
+        session_id: str,
+        request_id: str,
+        intent: str,
+        content: str | None = None,
+        thread_id: str = "main",
+        action_hint: A | None = None,
+    ) -> AsyncIterator[OrchestratorEvent]:
+        if (
+            not request_id.strip()
+            or intent not in ("start", "continue", "message")
+            or thread_id != "main"
+        ):
+            raise ValueError("无效的轮次请求")
+        if intent == "message" and not (content and content.strip()):
+            raise ValueError("消息不能为空")
+        turn = Turn(session_id, request_id, intent, thread_id)
+        started = False
+        try:
+            replay = await turn_repo.begin(self.db, turn, content)
+            started = True
+            ids = {"turn_id": turn.id, "message_id": turn.message_id}
+            yield OrchestratorEvent(
+                "turn_started", {**ids, "request_id": request_id, "kp_id": turn.kp_id}
+            )
+            client = _Meter(self.client, turn)
+            if replay:
+                quiz, state = replay
+            else:
+                kp, messages, quiz = await self._prepare(
+                    turn, client, content, action_hint
+                )
+            decision = turn.decision.model_dump(mode="json")
+            yield OrchestratorEvent(
+                "planning", {"turn_id": turn.id, "decision": decision}
+            )
+            if replay:
+                if turn.text:
+                    yield OrchestratorEvent(
+                        "token", {**ids, "seq": 1, "delta": turn.text}
+                    )
+            else:
+                if not quiz:
+                    seq = flushed = last_ms = 0
+                    async with aclosing(_text(client, messages, turn)) as chunks:
+                        async for delta in chunks:
+                            seq += 1
+                            if seq == 1:
+                                turn.first_token_ms = turn.elapsed()
+                            if messages:
+                                turn.text += delta
+                            if (
+                                seq == 1
+                                or len(turn.text) - flushed >= 128
+                                or turn.elapsed() - last_ms >= 250
+                            ):
+                                turn.phase = "persist"
+                                await turn_repo.checkpoint(self.db, turn)
+                                flushed, last_ms = len(turn.text), turn.elapsed()
+                                turn.phase = "execute"
+                            yield OrchestratorEvent(
+                                "token", {**ids, "seq": seq, "delta": delta}
+                            )
+                    if not turn.text.strip():
+                        raise ValueError("Empty teaching response")
+                    quiz = executor.conversation_contract(
+                        turn.decision.action, kp, turn.text, turn.message_id
+                    )
+                turn.phase = "persist"
+                state = await turn_repo.complete(self.db, turn, quiz)
+            if quiz and turn.decision.action == A.POP_QUIZ:
+                yield OrchestratorEvent(
+                    "quiz_card",
+                    {
+                        "turn_id": turn.id,
+                        "quiz": quiz.to_public().model_dump(mode="json"),
+                    },
+                )
+            yield OrchestratorEvent("state_update", state)
+            yield OrchestratorEvent(
+                "done", {**ids, "persisted": True, "decision": decision}
+            )
+        except (asyncio.CancelledError, GeneratorExit):
+            await asyncio.shield(turn_repo.interrupt(self.db, turn, "aborted"))
+            raise
+        except Exception as exc:
+            if not started:
+                raise
+            logger.error(
+                "Turn %s failed in %s (%s)", turn.id, turn.phase, type(exc).__name__
+            )
+            await turn_repo.interrupt(self.db, turn, "failed")
+            yield OrchestratorEvent(
+                "error",
+                {
+                    "turn_id": turn.id,
+                    "phase": turn.phase,
+                    "code": f"{turn.phase}_failed",
+                    "message": "本轮未完成，请刷新会话后重试。",
+                    "retryable": True,
+                    "recover_via_messages": True,
+                },
+            )
