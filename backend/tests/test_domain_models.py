@@ -74,7 +74,7 @@ def test_path_and_focus_projection():
         created_at="t",
         updated_at="t",
         active_kp_id="k",
-        learner_profile={"private": "profile"},
+        learner_profile={"learner_level": "advanced", "prior_knowledge": "private"},
         summary_memory={"private": "memory"},
     )
     response = SelectKpResponse(
@@ -89,6 +89,7 @@ def test_path_and_focus_projection():
     )
     assert "private" not in response.model_dump_json()
     assert response.session.interaction_state == "idle"
+    assert response.session.learner_level == "advanced"
     with pytest.raises(ValidationError):
         SessionPublic(**session.to_public().model_dump(), summary_memory_json="{}")
 
@@ -116,6 +117,7 @@ def test_public_message_decision():
         "action": "EXPLAIN_CONCEPT",
         "visual_mode": "none",
         "scaffolding_level": "low",
+        "target_difficulty": "easy",
         "rationale": "intro",
         "decision_source": "guardrail_fastpath",
         "allowed_actions": ["EXPLAIN_CONCEPT"],

@@ -202,6 +202,30 @@ class MasteryPath(MasteryPathPublic):
         )
 
 
+class LearnerLevel(StrEnum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class DifficultyLevel(StrEnum):
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
+
+
+class LearnerProfile(Model):
+    learner_level: LearnerLevel = LearnerLevel.BEGINNER
+    prior_knowledge: str = ""
+    teaching_strategy: Literal["teach_first", "probe_first"] = Field(
+        default_factory=lambda data: (
+            "probe_first"
+            if data.get("learner_level") == LearnerLevel.ADVANCED
+            else "teach_first"
+        )
+    )
+
+
 class _SessionFields(Model):
     id: Identifier
     path_id: Identifier
@@ -215,13 +239,18 @@ class _SessionFields(Model):
 class SessionPublic(_SessionFields):
     """Only session metadata may cross the public boundary."""
 
+    learner_level: LearnerLevel = LearnerLevel.BEGINNER
+
 
 class Session(_SessionFields):
-    learner_profile: dict = Field(default_factory=dict)
+    learner_profile: LearnerProfile = Field(default_factory=LearnerProfile)
     summary_memory: dict = Field(default_factory=dict)
 
     def to_public(self) -> SessionPublic:
-        return SessionPublic(**self.model_dump(include=set(SessionPublic.model_fields)))
+        return SessionPublic(
+            **self.model_dump(include=set(_SessionFields.model_fields)),
+            learner_level=self.learner_profile.learner_level,
+        )
 
 
 class MisconceptionItem(Model):
@@ -386,6 +415,7 @@ class ContentBlockEnvelope(Model):
 
 class PedagogicalDecision(Model):
     action: TeachingAction
+    target_difficulty: DifficultyLevel = DifficultyLevel.EASY
     visual_mode: VisualMode = VisualMode.NONE
     scaffolding_level: ScaffoldingLevel
     rationale: str

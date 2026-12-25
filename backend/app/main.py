@@ -1,11 +1,14 @@
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from app.api import courses, paths
 from app.config import BACKEND, Settings
+from app.engine.llm_client import LLMClient, OpenAICompatLLMClient
+from app.storage.course_repo import CourseRepository
 from app.storage.database import connect_database
 from app.storage.migrations import run_migrations
 
@@ -43,16 +46,35 @@ def list_samples() -> list[Sample]:
     return samples
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, llm_client: LLMClient | None = None
+) -> FastAPI:
     config = settings or Settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with connect_database(config.database_path) as conn:
+        async with AsyncExitStack() as stack:
+            conn = await stack.enter_async_context(
+                connect_database(config.database_path)
+            )
             app.state.db_version = await run_migrations(conn)
+            memory = config.database_path == ":memory:"
+            if not memory:
+                await stack.aclose()
+            app.state.course_repo = CourseRepository(
+                config.database_path, conn if memory else None
+            )
+            app.state.settings = config
+            app.state.llm_client = llm_client
+            if llm_client is None and config.llm_api_key:
+                client = OpenAICompatLLMClient(config)
+                app.state.llm_client = client
+                stack.push_async_callback(client.close)
             yield
 
     app = FastAPI(lifespan=lifespan)
+    app.include_router(courses.router, prefix="/api/v1")
+    app.include_router(paths.router, prefix="/api/v1")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[s.strip() for s in config.cors_origins.split(",") if s.strip()],
