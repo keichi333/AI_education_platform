@@ -1,0 +1,272 @@
+// Public wire types, architecture V1.1 §§4–5.
+export type KnowledgeType = "memory" | "concept" | "procedure" | "design";
+export type LearningStage = "not_started" | "covered" | "practiced_assisted" | "practiced_independent" | "mastered";
+export type ConfidenceLevel = "low" | "medium" | "high";
+export type SessionInteractionState = "idle" | "generating" | "awaiting_quiz" | "awaiting_retell" | "awaiting_probe" | "grading" | "completed";
+export type TeachingAction = "DIAGNOSE_PROBE" | "EXPLAIN_CONCEPT" | "SOCRATIC_QUESTION" | "FEYNMAN_RETELL" | "POP_QUIZ" | "REMEDIATE_PREREQ" | "ADVANCE_NEXT";
+export type ScaffoldingLevel = "low" | "medium" | "high";
+export type VisualMode = "none" | "step_svg" | "interactive_widget";
+export type DecisionSource = "llm_planner" | "guardrail_fastpath" | "user_intent_fastpath" | "fallback";
+export type AssessmentKind = "diagnostic" | "socratic" | "recall" | "application" | "feynman" | "transfer";
+export type QuestionType = "single_choice" | "numeric" | "short_answer" | "feynman_retell" | "diagnostic_probe";
+export type Verdict = "correct" | "partial" | "incorrect" | "ungraded";
+export type ErrorType = "structural" | "deviation" | "application" | "metacognitive";
+export type UserIntent = "answer" | "ask_clarification" | "request_hint" | "skip" | "unrelated";
+export type PathNodeAnnotation = "mastered" | "in_progress" | "recommended_prereq" | "ready" | "blocked_by_prereq" | "deferred";
+
+export interface TextChunk {
+  chunk_id: string;
+  page_or_section: string;
+  heading: string;
+  text: string;
+}
+
+export interface CoursePublic {
+  id: string;
+  title: string;
+  learning_goal: string;
+  source_filename: string;
+  source_format: "markdown" | "pdf" | "text";
+  chunk_count: number;
+  status: "parsing" | "ready" | "failed";
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgePoint {
+  id: string;
+  name: string;
+  type: KnowledgeType;
+  summary: string;
+  mastery_criteria: string;      // 一句话能力达成标准
+  prerequisite_ids: string[];
+  source_chunk_ids: string[];    // 至少包含 1 个真实存在的 chunk_id
+}
+
+export interface LearningModule {
+  id: string;
+  name: string;
+  order: number;                 // 从 1 开始严格递增
+  objective: string;             // 一句话模块能力目标
+  knowledge_points: KnowledgePoint[];
+}
+
+export interface MasteryPathPublic {
+  id: string;
+  course_id: string;
+  title: string;
+  modules: LearningModule[];
+  current_kp_id: string | null;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SessionPublic {
+  id: string;
+  path_id: string;
+  mode: "study" | "feynman" | "remediation";
+  interaction_state: SessionInteractionState;
+  active_kp_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MisconceptionItem {
+  id: string;
+  tag: string;
+  description: string;
+  evidence_excerpt?: string;
+  resolved: boolean;
+  detected_at: string;
+}
+
+export interface KPStatePublic {
+  kp_id: string;
+  learning_stage: LearningStage;
+  mastery_score: number;
+  qualitative_verified: boolean;
+  confidence: ConfidenceLevel;
+  independent_attempts: number;
+  independent_successes: number;
+  independent_application_successes: number;
+  assisted_attempts: number;
+  consecutive_failures: number;
+  turns_spent: number;
+  deferred: boolean;
+  active_misconceptions: MisconceptionItem[];
+  state_version: number;
+  annotation: PathNodeAnnotation;
+}
+
+export interface ContentBlockEnvelope {
+  block_id: string;
+  type: "quiz_card" | "step_svg" | "interactive_widget" | "feynman_diff";
+  schema_version: 1;
+  payload: Record<string, unknown>;
+}
+
+export interface QuizCardPublic {
+  quiz_id: string;
+  kp_id: string;
+  message_id: string | null;
+  assessment_kind: AssessmentKind;
+  question_type: QuestionType;
+  prompt_md: string;
+  options: Array<{ key: string; text: string }>;
+  status: "awaiting_input" | "grading" | "graded" | "abandoned";
+  assistance_used: boolean;
+  hint_text: string | null;
+  user_answer: string | null;
+  verdict: Verdict | null;
+  error_type: ErrorType | null;
+  feedback_md: string | null;
+  explanation: string | null;    // 仅 status === "graded" 时填充，其余为 null
+}
+
+export interface PublicDecisionSummary {
+  turn_id: string;
+  kp_id: string;
+  action: TeachingAction;
+  visual_mode: VisualMode;
+  scaffolding_level: ScaffoldingLevel;
+  decision_source: DecisionSource;
+  allowed_actions: TeachingAction[];
+  rationale: string;
+}
+
+export interface ChatMessagePublic {
+  id: string;
+  turn_id: string | null;
+  thread_id: string;
+  seq_no: number;
+  role: "user" | "assistant" | "system";
+  kp_id: string | null;
+  status: "streaming" | "completed" | "aborted" | "failed";
+  content_md: string;
+  blocks: ContentBlockEnvelope[];
+  decision: PublicDecisionSummary | null;
+  created_at: string;
+}
+
+export type Course = CoursePublic;
+export type MasteryPath = MasteryPathPublic;
+export type Session = SessionPublic;
+
+export interface CourseSummary {
+  course_id: string;
+  path_id: string | null;
+  session_id: string | null;
+  title: string;
+  learning_goal: string;
+  status: CoursePublic["status"];
+  path_progress_pct: number;
+  updated_at: string;
+}
+
+interface LearningSnapshot extends PathProgress {
+  session: SessionPublic;
+  kp_states: KPStatePublic[];
+}
+
+export interface IngestResponse extends LearningSnapshot {
+  course: CoursePublic;
+  mastery_path: MasteryPathPublic;
+}
+
+export interface PathSnapshot extends IngestResponse {
+  active_quiz: QuizCardPublic | null;
+}
+
+export interface SelectKpResponse extends LearningSnapshot {
+  path_id: string;
+  current_kp_id: string | null;
+  active_kp_id: string | null;
+}
+
+export interface SessionMessagesSnapshot extends LearningSnapshot {
+  messages: ChatMessagePublic[];
+  active_quiz: QuizCardPublic | null;
+}
+
+export interface Health {
+  status: "ok";
+  llm_configured: boolean;
+  model: string;
+  db_version: number;
+}
+
+export interface Sample {
+  sample_id: string;
+  title: string;
+  description: string;
+  filename: string;
+  recommended_goal: string;
+}
+
+export type IngestRequest = { learning_goal: string; title?: string } & (
+  | { raw_text: string; sample_id?: never }
+  | { sample_id: string; raw_text?: never }
+);
+
+export interface SelectKpRequest {
+  kp_id: string;
+  action: "focus" | "defer" | "undefer";
+}
+
+export interface PathProgress {
+  path_progress_pct: number;
+  course_completed: boolean;
+  all_remaining_deferred: boolean;
+}
+
+export interface QuizHint {
+  quiz_id: string;
+  hint_text: string;
+  assistance_used: true;
+}
+
+export interface QuizSubmission {
+  request_id: string;
+  answer: string;
+}
+
+export interface QuizResult extends PathProgress {
+  quiz: QuizCardPublic;
+  kp_state: KPStatePublic;
+}
+
+export type TurnRequest = {
+  request_id: string;
+  thread_id?: "main";
+  action_hint?: TeachingAction | null;
+} & (
+  | { intent: "message"; content: string }
+  | { intent: "start" | "continue"; content?: string }
+);
+
+interface EventPayloads {
+  turn_started: { message_id: string; request_id: string; kp_id: string };
+  planning: { decision: PublicDecisionSummary };
+  token: { message_id: string; seq: number; delta: string };
+  quiz_card: { quiz: QuizCardPublic };
+  state_update: PathProgress & {
+    session_interaction_state: SessionInteractionState;
+    active_kp_id: string | null;
+    current_kp_id: string | null;
+    kp_states: KPStatePublic[];
+  };
+  done: { message_id: string; persisted: true; decision: PublicDecisionSummary };
+  error: {
+    phase: "eval" | "plan" | "execute" | "persist";
+    code: string;
+    message: string;
+    retryable: boolean;
+    recover_via_messages: true;
+  };
+}
+
+export type SSEEvent = {
+  [K in keyof EventPayloads]: { event: K; data: { turn_id: string } & EventPayloads[K] };
+}[keyof EventPayloads];

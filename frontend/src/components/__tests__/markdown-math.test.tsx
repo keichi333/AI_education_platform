@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render } from "@testing-library/react";
+import MarkdownMath from "../common/MarkdownMath";
+
+describe("MarkdownMath", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps an unfinished streaming formula as plain text until it closes", () => {
+    const { container, rerender } = render(
+      <MarkdownMath content="先看 $x^" messageId="message-1" blockId="block-1" isStreaming />,
+    );
+
+    expect(container.querySelector(".math-pending")?.textContent).toBe("$x^");
+    expect(container.querySelector(".katex-error")).toBeNull();
+
+    rerender(
+      <MarkdownMath content="先看 $x^2$" messageId="message-1" blockId="block-1" />,
+    );
+    expect(container.querySelector(".katex")).not.toBeNull();
+    expect(container.querySelector(".math-pending")).toBeNull();
+  });
+
+  it("keeps block formulas pending and exposes stable selection anchors", () => {
+    const { container } = render(
+      <MarkdownMath content={"证明\n\n$$\\frac{a}{"} messageId="message-7" blockId="block-3" isStreaming />,
+    );
+
+    expect(container.querySelector('[data-message-id="message-7"][data-block-id="block-3"]')).not.toBeNull();
+    expect(container.querySelector(".math-pending")?.textContent).toBe("$$\\frac{a}{");
+    expect(container.querySelector(".katex-error")).toBeNull();
+  });
+
+  it("flushes the latest token batch even when tokens keep arriving", () => {
+    vi.useFakeTimers();
+    const { container, rerender } = render(
+      <MarkdownMath content="A" messageId="message-1" blockId="block-1" isStreaming />,
+    );
+
+    act(() => vi.advanceTimersByTime(20));
+    rerender(<MarkdownMath content="AB" messageId="message-1" blockId="block-1" isStreaming />);
+    act(() => vi.advanceTimersByTime(20));
+    rerender(<MarkdownMath content="ABC" messageId="message-1" blockId="block-1" isStreaming />);
+    act(() => vi.advanceTimersByTime(10));
+
+    expect(container.textContent).toBe("ABC");
+  });
+});

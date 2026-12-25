@@ -1,0 +1,61 @@
+import type {
+  CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
+  QuizHint, QuizResult, QuizSubmission, Sample, SelectKpRequest,
+  SelectKpResponse, SessionMessagesSnapshot,
+} from "../types/tutor";
+
+const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly detail: unknown) {
+    super(typeof detail === "string" ? detail : JSON.stringify(detail));
+    this.name = "ApiError";
+  }
+}
+
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(`${base}/api/v1${path}`, { cache: "no-store", ...init });
+  if (response.ok) return response;
+
+  const text = await response.text();
+  let detail: unknown = text || `HTTP ${response.status}`;
+  try {
+    const body = JSON.parse(text);
+    detail = body?.detail ?? body?.message ?? body ?? detail;
+  } catch {
+    // Proxies may return a plain text error.
+  }
+  throw new ApiError(response.status, detail);
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await apiFetch(path, init)).json();
+}
+
+function post(body: unknown): RequestInit {
+  if (body instanceof FormData) return { method: "POST", body };
+  return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+export const getHealth = (signal?: AbortSignal) => request<Health>("/health", { signal });
+export const getSamples = () => request<Sample[]>("/samples");
+export const listCourses = () => request<CourseSummary[]>("/courses");
+export const ingestCourse = (payload: IngestRequest | FormData) =>
+  request<IngestResponse>("/courses/ingest", post(payload));
+
+export const getPath = (pathId: string) =>
+  request<PathSnapshot>(`/paths/${encodeURIComponent(pathId)}`);
+
+export const selectKp = (pathId: string, payload: SelectKpRequest) =>
+  request<SelectKpResponse>(`/paths/${encodeURIComponent(pathId)}/select-kp`, post(payload));
+
+export const getSessionMessages = (sessionId: string, threadId = "main") =>
+  request<SessionMessagesSnapshot>(
+    `/sessions/${encodeURIComponent(sessionId)}/messages?thread_id=${encodeURIComponent(threadId)}`,
+  );
+
+export const requestQuizHint = (quizId: string) =>
+  request<QuizHint>(`/quizzes/${encodeURIComponent(quizId)}/hint`, { method: "POST" });
+
+export const submitQuiz = (quizId: string, payload: QuizSubmission) =>
+  request<QuizResult>(`/quizzes/${encodeURIComponent(quizId)}/submit`, post(payload));

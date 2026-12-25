@@ -1,0 +1,37 @@
+{
+  "name": "tutor-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "next": "^16",
+    "react": "^19",
+    "react-dom": "^19",
+    "lucide-react": "latest",
+    "katex": "^0.16",
+    "react-markdown": "^10",
+    "remark-math": "^6",
+    "rehype-katex": "^7",
+    "dompurify": "^3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "tailwindcss": "^4",
+    "postcss": "^8",
+    "typescript": "^5.9",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/dompurify": "^3",
+    "@types/katex": "^0.16",
+    "vitest": "^4",
+    "@testing-library/react": "^16",
+    "@testing-library/dom": "^10",
+    "jsdom": "^27"
+  }
+}
