@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Architecture V1.1 冻结完成，准备派发首批 Codex 工单（M0-01 & M0-02）`
+- **当前阶段**：`Phase 0 进行中（M0-01 已验收提交；下一批可并行派发 M0-02 与 M1-01）`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -26,8 +26,8 @@
 |---|---|---|---|---|---|
 | `P0-GOV` | 开源调研、Architecture V1.0、视觉规范与进度看板 | Antigravity | [architecture.md](docs/architecture.md) | `[x]` | 已完成三大开源项目源码拆解与首版基线 |
 | `P0-RFC` | Codex 动手前 RFC 技术评审 + Architecture V1.1 修订裁决 | Codex + Antigravity | [architecture.md](docs/architecture.md) | `[x]` | 采纳全部 8 项裁决（D1–D8），升级 V1.1 契约并拆分 `M1-03A/B/C` |
-| `M0-01` | 后端脚手架、8 表迁移、DeepSeek Flash 客户端与样例教材 | Codex | [M0-01](docs/tasks/M0-01-backend-scaffold-and-storage.md) | `[ ]` | **下一张建议派发（可与 M0-02 并行）** |
-| `M0-02` | 前端脚手架、V1.1 共享 DTO、设计系统与三栏壳层 | Codex | [M0-02](docs/tasks/M0-02-frontend-scaffold-and-design-system.md) | `[ ]` | **可与 M0-01 并行派发** |
+| `M0-01` | 后端脚手架、8 表迁移、DeepSeek Flash 客户端与样例教材 | Codex | [M0-01](docs/tasks/M0-01-backend-scaffold-and-storage.md) | `[x]` | 已独立复跑 `ruff` 全绿、`pytest` 15/15 通过，契约一致，一次通过 |
+| `M0-02` | 前端脚手架、V1.1 共享 DTO、设计系统与三栏壳层 | Codex | [M0-02](docs/tasks/M0-02-frontend-scaffold-and-design-system.md) | `[ ]` | **可与 `M1-01` 并行派发** |
 
 ### Phase 1：MVP 六大核心模块完整闭环
 | 工单 ID | 任务名称 | 负责方 | 工单文档 | 状态 | 依赖 |
@@ -77,3 +77,4 @@
 
 - **2026-12-25 (`P0-GOV`)**：完成三大开源项目源码调研，建立 `AGENTS.md`、`PROGRESS.md`、`docs/architecture.md` V1.0、`docs/frontend-design-spec.md` V1.0 与首批 6 张工单。
 - **2026-12-25 (`P0-RFC`)**：完成 Codex 动手前 RFC 技术评审；全面采纳 D1–D8 全部 8 项高价值建议，升级 Architecture 与视觉规范至 V1.1，将 `M1-03` 拆分为 `M1-03A / M1-03B / M1-03C`（共 8 张 Phase 0/1 工单），新增 Phase 1 十二项最终验收标准。
+- **2026-12-25 (`M0-01` 验收通过)**：独立 Review 全部 14 个交付文件并复跑 `uv run ruff check .` 与 `uv run pytest`（15/15 全绿）。8 表迁移、WAL 短事务、部分唯一索引、`deepseek-flash` 思考模式开关与单次纠错流水线均严格符合 V1.1。后续衔接提示：`M1-01` 的 `DAGValidationError` 需继承 `ValueError` 以便复用 `complete_json` 统一纠错；`M1-02` 接入请求级短连接时可在 `lifespan` 完成迁移后即关闭迁移连接并挂 `app.state.settings`。
