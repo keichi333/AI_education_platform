@@ -1,0 +1,132 @@
+from .dag import (
+    Modules,
+    States,
+    compute_course_progress,
+    find_unmastered_prerequisites,
+    topological_order,
+)
+from .mastery import is_kp_mastered
+from .models import (
+    AssessmentKind,
+    KnowledgePoint,
+    KnowledgeType,
+    KPState,
+    LearningStage,
+    PolicyConstraints,
+    SessionInteractionState,
+)
+from .models import TeachingAction as Action
+
+
+def select_next_kp(
+    modules: Modules, kp_states: States, exclude_kp_id: str | None = None
+) -> str | None:
+    points = {kp.id: kp for module in modules for kp in module.knowledge_points}
+    for key in topological_order(modules):
+        if (
+            key == exclude_kp_id
+            or kp_states[key].deferred
+            or is_kp_mastered(points[key], kp_states[key])
+        ):
+            continue
+        if not find_unmastered_prerequisites(key, modules, kp_states):
+            return key
+    return None
+
+
+def compute_policy_constraints(
+    kp: KnowledgePoint,
+    state: KPState,
+    modules: Modules,
+    kp_states: States,
+    interaction_state: SessionInteractionState,
+    teaching_strategy: str = "teach_first",
+) -> PolicyConstraints:
+    """Evaluate priority rules before any planner, including deterministic fast paths."""
+    if interaction_state != SessionInteractionState.IDLE:
+        return PolicyConstraints(
+            allowed_actions=[],
+            recommended_action=None,
+            course_completed=interaction_state == SessionInteractionState.COMPLETED,
+            blocked_reasons=[f"会话状态 {interaction_state} 禁止普通规划"],
+        )
+
+    # The most recent assessment may not yet be reflected in the path snapshot.
+    mastered = is_kp_mastered(kp, state)
+    states = {**kp_states, kp.id: state}
+    _, completed, deferred = compute_course_progress(modules, states)
+    if completed:
+        return PolicyConstraints(
+            allowed_actions=[Action.ADVANCE_NEXT],
+            recommended_action=Action.ADVANCE_NEXT,
+            course_completed=True,
+            mandatory_guidance=["全部知识点已掌握，仅收官，不再推进。"],
+        )
+    if deferred:
+        return PolicyConstraints(
+            allowed_actions=[Action.EXPLAIN_CONCEPT],
+            recommended_action=Action.EXPLAIN_CONCEPT,
+            all_remaining_deferred=True,
+            mandatory_guidance=["仅提示选择暂缓节点恢复学习，不推进课程。"],
+        )
+    if mastered:
+        return PolicyConstraints(
+            allowed_actions=[
+                Action.ADVANCE_NEXT,
+                Action.POP_QUIZ,
+                Action.EXPLAIN_CONCEPT,
+            ],
+            recommended_action=Action.ADVANCE_NEXT,
+        )
+
+    reasons = ["尚未掌握，禁止推进"]
+    guidance = []
+    needs_qualitative = (
+        kp.type in (KnowledgeType.CONCEPT, KnowledgeType.DESIGN)
+        and not state.qualitative_verified
+    )
+    quiz_kind = (
+        AssessmentKind.RECALL
+        if kp.type == KnowledgeType.MEMORY
+        else AssessmentKind.APPLICATION
+    )
+
+    if state.consecutive_failures >= 2:
+        prereqs = find_unmastered_prerequisites(kp.id, modules, states)
+        if prereqs:
+            actions = [Action.REMEDIATE_PREREQ, Action.EXPLAIN_CONCEPT, Action.POP_QUIZ]
+            guidance.append("针对前置知识回顾并提供手动跳转：" + "、".join(prereqs))
+        elif not state.rescue_explain_used:
+            actions = [Action.EXPLAIN_CONCEPT, Action.POP_QUIZ]
+            guidance.append("换角度分步举例，限一次补救讲解。")
+        else:
+            actions = [Action.POP_QUIZ]
+            if needs_qualitative:
+                actions.append(Action.FEYNMAN_RETELL)
+            guidance.append("补救讲解已用完，降低检验难度。")
+    elif state.learning_stage == LearningStage.NOT_STARTED and state.probe_count == 0:
+        actions = [Action.EXPLAIN_CONCEPT, Action.DIAGNOSE_PROBE]
+        if teaching_strategy == "probe_first":
+            actions.reverse()
+    else:
+        actions = (
+            [Action.SOCRATIC_QUESTION, Action.POP_QUIZ, Action.EXPLAIN_CONCEPT]
+            if needs_qualitative
+            else [Action.POP_QUIZ, Action.SOCRATIC_QUESTION, Action.EXPLAIN_CONCEPT]
+        )
+        if needs_qualitative:
+            actions.insert(0, Action.FEYNMAN_RETELL)
+
+    # P4 constrains both P5 and P6. Only P3 may override the explanation limit.
+    if state.consecutive_failures < 2 and state.consecutive_explains >= 2:
+        actions.remove(Action.EXPLAIN_CONCEPT)
+        reasons.append("已连续讲解两轮，需主动检验")
+    if state.turns_spent >= 8:
+        guidance.append("尝试全新类比，或建议暂缓跳过。")
+    return PolicyConstraints(
+        allowed_actions=actions,
+        recommended_action=actions[0],
+        blocked_reasons=reasons,
+        mandatory_guidance=guidance,
+        assessment_kind=quiz_kind if Action.POP_QUIZ in actions else None,
+    )

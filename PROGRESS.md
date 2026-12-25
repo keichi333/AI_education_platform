@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 0 完成（M0-01 / M0-02 均已验收提交；M1-01 待 1 处 DTO 小修后签收）`
+- **当前阶段**：`Phase 1 进行中（M1-01 纯 Python 领域核心已验收提交；下一张派发 M1-02 教材解析与动态 DAG 主路径 API）`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -32,8 +32,8 @@
 ### Phase 1：MVP 六大核心模块完整闭环
 | 工单 ID | 任务名称 | 负责方 | 工单文档 | 状态 | 依赖 |
 |---|---|---|---|---|---|
-| `M1-01` | 领域核心（DAG校验 / 证据与掌握度状态机 / 8级护栏 / Tier-1判题） | Codex | [M1-01](docs/tasks/M1-01-domain-core-dag-mastery-policy-grading.md) | `[!]` | `M0-01` |
-| `M1-02` | 教材解析、来源与 DAG 严校验拆解引擎及路径 API | Codex | [M1-02](docs/tasks/M1-02-ingestion-and-mastery-path-api.md) | `[ ]` | `M1-01` |
+| `M1-01` | 领域核心（DAG校验 / 证据与掌握度状态机 / 8级护栏 / Tier-1判题） | Codex | [M1-01](docs/tasks/M1-01-domain-core-dag-mastery-policy-grading.md) | `[x]` | `M0-01` |
+| `M1-02` | 教材解析、来源与 DAG 严校验拆解引擎及路径 API | Codex | [M1-02](docs/tasks/M1-02-ingestion-and-mastery-path-api.md) | `[ ]` | `M1-01`（**下一张派发**） |
 | `M1-03A` | 学习记忆账本、统一混合评价引擎、服务端提示与幂等评分 | Codex | [M1-03A](docs/tasks/M1-03A-memory-and-evaluation-engine.md) | `[ ]` | `M1-02` |
 | `M1-03B` | 教学轮次协调器（Orchestrator）、受约束规划（含快速通道）与 7 类动作执行 | Codex | [M1-03B](docs/tasks/M1-03B-orchestrator-planner-and-executor.md) | `[ ]` | `M1-03A` |
 | `M1-03C` | 会话/测验 REST & SSE 路由、轮次持久化、断流恢复与闭环集成测试 | Codex | [M1-03C](docs/tasks/M1-03C-session-sse-api-and-recovery.md) | `[ ]` | `M1-03B` |
@@ -79,3 +79,4 @@
 - **2026-12-25 (`P0-RFC`)**：完成 Codex 动手前 RFC 技术评审；全面采纳 D1–D8 全部 8 项高价值建议，升级 Architecture 与视觉规范至 V1.1，将 `M1-03` 拆分为 `M1-03A / M1-03B / M1-03C`（共 8 张 Phase 0/1 工单），新增 Phase 1 十二项最终验收标准。
 - **2026-12-25 (`M0-01` 验收通过)**：独立 Review 全部 14 个交付文件并复跑 `uv run ruff check .` 与 `uv run pytest`（15/15 全绿）。8 表迁移、WAL 短事务、部分唯一索引、`deepseek-flash` 思考模式开关与单次纠错流水线均严格符合 V1.1。后续衔接提示：`M1-01` 的 `DAGValidationError` 需继承 `ValueError` 以便复用 `complete_json` 统一纠错；`M1-02` 接入请求级短连接时可在 `lifespan` 完成迁移后即关闭迁移连接并挂 `app.state.settings`。
 - **2026-12-25 (`M0-02` 验收通过)**：独立 Review 全部 19 个前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（12/12）与 `pnpm build` 全绿。V1.1 共享 DTO（含 `cc35fe0` 新增的 4 项公开类型）、POST SSE 分片与中止解析、50ms 流式未闭合公式防闪烁与三栏响应式学术工作台设计系统均一次达标。后续衔接提示：`M1-04` 将有状态侧栏面板接入 `StudioShell` 时可按需懒渲染抽屉副本以避免双挂载重复副作用。
+- **2026-12-25 (`M1-01` 验收通过)**：独立 Review 全部 10 个文件（`backend/app/domain/` 5 文件 + 5 组测试，含 5,120 种 idle 护栏组合不变量验证与上标防误判），首轮审核发现 `PublicDecisionSummary` 缺失 `kp_id` 后已完成补丁复核；`ruff` 全绿、`pytest` 99/99 通过。已确认两条衔接约定：`M1-03A` 调用 `apply_evaluation_update` 时传升序完整有效计分历史；`M1-03B` 协调器优先拦截 `course_completed` 与 `all_remaining_deferred` 终态。

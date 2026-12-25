@@ -1,0 +1,427 @@
+"""V1.1 domain types. Only public projections belong in API responses."""
+
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+
+class KnowledgeType(StrEnum):
+    MEMORY = "memory"
+    CONCEPT = "concept"
+    PROCEDURE = "procedure"
+    DESIGN = "design"
+
+
+class LearningStage(StrEnum):
+    NOT_STARTED = "not_started"
+    COVERED = "covered"
+    PRACTICED_ASSISTED = "practiced_assisted"
+    PRACTICED_INDEPENDENT = "practiced_independent"
+    MASTERED = "mastered"
+
+
+class ConfidenceLevel(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class SessionInteractionState(StrEnum):
+    IDLE = "idle"
+    GENERATING = "generating"
+    AWAITING_QUIZ = "awaiting_quiz"
+    AWAITING_RETELL = "awaiting_retell"
+    AWAITING_PROBE = "awaiting_probe"
+    GRADING = "grading"
+    COMPLETED = "completed"
+
+
+class TeachingAction(StrEnum):
+    DIAGNOSE_PROBE = "DIAGNOSE_PROBE"
+    EXPLAIN_CONCEPT = "EXPLAIN_CONCEPT"
+    SOCRATIC_QUESTION = "SOCRATIC_QUESTION"
+    FEYNMAN_RETELL = "FEYNMAN_RETELL"
+    POP_QUIZ = "POP_QUIZ"
+    REMEDIATE_PREREQ = "REMEDIATE_PREREQ"
+    ADVANCE_NEXT = "ADVANCE_NEXT"
+
+
+class ScaffoldingLevel(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class VisualMode(StrEnum):
+    NONE = "none"
+    STEP_SVG = "step_svg"
+    INTERACTIVE_WIDGET = "interactive_widget"
+
+
+class DecisionSource(StrEnum):
+    LLM_PLANNER = "llm_planner"
+    GUARDRAIL_FASTPATH = "guardrail_fastpath"
+    USER_INTENT_FASTPATH = "user_intent_fastpath"
+    FALLBACK = "fallback"
+
+
+class AssessmentKind(StrEnum):
+    DIAGNOSTIC = "diagnostic"
+    SOCRATIC = "socratic"
+    RECALL = "recall"
+    APPLICATION = "application"
+    FEYNMAN = "feynman"
+    TRANSFER = "transfer"
+
+
+class QuestionType(StrEnum):
+    SINGLE_CHOICE = "single_choice"
+    NUMERIC = "numeric"
+    SHORT_ANSWER = "short_answer"
+    FEYNMAN_RETELL = "feynman_retell"
+    DIAGNOSTIC_PROBE = "diagnostic_probe"
+
+
+class Verdict(StrEnum):
+    CORRECT = "correct"
+    PARTIAL = "partial"
+    INCORRECT = "incorrect"
+    UNGRADED = "ungraded"
+
+
+class ErrorType(StrEnum):
+    STRUCTURAL = "structural"
+    DEVIATION = "deviation"
+    APPLICATION = "application"
+    METACOGNITIVE = "metacognitive"
+
+
+class UserIntent(StrEnum):
+    ANSWER = "answer"
+    ASK_CLARIFICATION = "ask_clarification"
+    REQUEST_HINT = "request_hint"
+    SKIP = "skip"
+    UNRELATED = "unrelated"
+
+
+class PathNodeAnnotation(StrEnum):
+    MASTERED = "mastered"
+    IN_PROGRESS = "in_progress"
+    RECOMMENDED_PREREQ = "recommended_prereq"
+    READY = "ready"
+    BLOCKED_BY_PREREQ = "blocked_by_prereq"
+    DEFERRED = "deferred"
+
+
+class EvidenceType(StrEnum):
+    LEARNING_EXPOSURE = "learning_exposure"
+    QUIZ_ATTEMPT = "quiz_attempt"
+    SOLUTION_TRACE = "solution_trace"
+    BEHAVIOR_SIGNAL = "behavior_signal"
+    DIALOGUE_SIGNAL = "dialogue_signal"
+    INTERVENTION_LOG = "intervention_log"
+    EVALUATION_RECORD = "evaluation_record"
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Count = Annotated[int, Field(ge=0)]
+
+
+class TextChunk(Model):
+    chunk_id: Identifier
+    page_or_section: str
+    heading: str
+    text: str
+
+
+class KnowledgePoint(Model):
+    id: Identifier
+    name: str
+    type: KnowledgeType
+    summary: str
+    mastery_criteria: str
+    prerequisite_ids: list[Identifier]
+    source_chunk_ids: list[Identifier]
+
+
+class LearningModule(Model):
+    id: Identifier
+    name: str
+    order: int = Field(ge=1)
+    objective: str
+    knowledge_points: list[KnowledgePoint] = Field(min_length=1)
+
+
+class _CourseFields(Model):
+    id: Identifier
+    title: str
+    learning_goal: str
+    source_filename: str
+    source_format: Literal["markdown", "pdf", "text"]
+    status: Literal["parsing", "ready", "failed"]
+    error_message: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class CoursePublic(_CourseFields):
+    chunk_count: Count
+
+
+class Course(_CourseFields):
+    raw_text: str
+    chunks: list[TextChunk]
+
+    def to_public(self) -> CoursePublic:
+        return CoursePublic(
+            **self.model_dump(include=set(_CourseFields.model_fields)),
+            chunk_count=len(self.chunks),
+        )
+
+
+class MasteryPathPublic(Model):
+    id: Identifier
+    course_id: Identifier
+    title: str
+    modules: list[LearningModule] = Field(min_length=1)
+    current_kp_id: str | None = None
+    revision: int = Field(default=1, ge=1)
+    created_at: str
+    updated_at: str
+
+
+class MasteryPath(MasteryPathPublic):
+    def to_public(self) -> MasteryPathPublic:
+        return MasteryPathPublic(
+            **self.model_dump(include=set(MasteryPathPublic.model_fields))
+        )
+
+
+class _SessionFields(Model):
+    id: Identifier
+    path_id: Identifier
+    mode: Literal["study", "feynman", "remediation"] = "study"
+    interaction_state: SessionInteractionState = SessionInteractionState.IDLE
+    active_kp_id: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class SessionPublic(_SessionFields):
+    """Only session metadata may cross the public boundary."""
+
+
+class Session(_SessionFields):
+    learner_profile: dict = Field(default_factory=dict)
+    summary_memory: dict = Field(default_factory=dict)
+
+    def to_public(self) -> SessionPublic:
+        return SessionPublic(**self.model_dump(include=set(SessionPublic.model_fields)))
+
+
+class MisconceptionItem(Model):
+    id: Identifier
+    tag: str
+    description: str
+    evidence_excerpt: str | None = None
+    resolved: bool = False
+    detected_at: str
+
+
+class _StateFields(Model):
+    kp_id: Identifier
+    learning_stage: LearningStage = LearningStage.NOT_STARTED
+    mastery_score: float = Field(default=0, ge=0, le=1)
+    qualitative_verified: bool = False
+    confidence: ConfidenceLevel = ConfidenceLevel.LOW
+    independent_attempts: Count = 0
+    independent_successes: Count = 0
+    independent_application_successes: Count = 0
+    assisted_attempts: Count = 0
+    consecutive_failures: Count = 0
+    turns_spent: Count = 0
+    deferred: bool = False
+    active_misconceptions: list[MisconceptionItem] = Field(default_factory=list)
+    state_version: int = Field(default=1, ge=1)
+
+
+class KPStatePublic(_StateFields):
+    annotation: PathNodeAnnotation
+
+
+class SelectKpResponse(Model):
+    path_id: Identifier
+    current_kp_id: str | None
+    active_kp_id: str | None
+    session: SessionPublic
+    kp_states: list[KPStatePublic]
+    path_progress_pct: float = Field(ge=0, le=100)
+    course_completed: bool
+    all_remaining_deferred: bool
+
+
+class KPState(_StateFields):
+    probe_count: Count = 0
+    consecutive_explains: Count = 0
+    rescue_explain_used: bool = False
+    retention: dict = Field(default_factory=dict)
+
+    def to_public(self, annotation: PathNodeAnnotation) -> KPStatePublic:
+        return KPStatePublic(
+            **self.model_dump(include=set(_StateFields.model_fields)),
+            annotation=annotation,
+        )
+
+
+class AttemptRecord(Model):
+    assessment_id: Identifier
+    assessment_kind: AssessmentKind
+    verdict: Verdict
+    is_independent: bool
+    evidence_type: EvidenceType = EvidenceType.EVALUATION_RECORD
+    is_scoring_evidence: bool
+    voided: bool = False
+
+
+class GradeResult(Model):
+    verdict: Verdict
+    error_type: ErrorType | None = None
+    feedback_md: str = ""
+    user_intent: UserIntent = UserIntent.ANSWER
+    misconception_tag: str | None = None
+
+
+class PolicyConstraints(Model):
+    allowed_actions: list[TeachingAction]
+    recommended_action: TeachingAction | None
+    blocked_reasons: list[str] = Field(default_factory=list)
+    mandatory_guidance: list[str] = Field(default_factory=list)
+    course_completed: bool = False
+    all_remaining_deferred: bool = False
+    assessment_kind: AssessmentKind | None = None
+
+    @model_validator(mode="after")
+    def check_recommendation(self):
+        if self.allowed_actions and self.recommended_action not in self.allowed_actions:
+            raise ValueError("Recommendation must be allowed")
+        if not self.allowed_actions and self.recommended_action is not None:
+            raise ValueError("Locked interactions cannot recommend an action")
+        return self
+
+
+class QuizOption(Model):
+    key: Identifier
+    text: str
+
+
+class _QuizFields(Model):
+    quiz_id: Identifier
+    kp_id: Identifier
+    message_id: str | None = None
+    assessment_kind: AssessmentKind
+    question_type: QuestionType
+    prompt_md: str
+    options: list[QuizOption] = Field(default_factory=list)
+    status: Literal["awaiting_input", "grading", "graded", "abandoned"] = (
+        "awaiting_input"
+    )
+    assistance_used: bool = False
+    hint_text: str | None = None
+    user_answer: str | None = None
+
+
+class QuizCardPublic(_QuizFields):
+    verdict: Verdict | None = None
+    error_type: ErrorType | None = None
+    feedback_md: str | None = None
+    explanation: str | None = None
+
+    @model_validator(mode="after")
+    def hide_pending_results(self):
+        if self.status != "graded" and any(
+            x is not None
+            for x in (self.verdict, self.error_type, self.feedback_md, self.explanation)
+        ):
+            raise ValueError("Unpublished grading results")
+        return self
+
+
+class QuizContract(_QuizFields):
+    expected_answer: str = ""
+    accepted_answers: list[str] = Field(default_factory=list)
+    rubric: str = ""
+    explanation: str = ""
+    verdict: Verdict | None = None
+    error_type: ErrorType | None = None
+    feedback_md: str | None = None
+
+    def to_public(self) -> QuizCardPublic:
+        fields = (
+            QuizCardPublic.model_fields
+            if self.status == "graded"
+            else _QuizFields.model_fields
+        )
+        return QuizCardPublic(**self.model_dump(include=set(fields)))
+
+
+class ContentBlockEnvelope(Model):
+    block_id: Identifier
+    type: Literal["quiz_card", "step_svg", "interactive_widget", "feynman_diff"]
+    schema_version: Literal[1] = 1
+    payload: dict[str, object]
+
+    @model_validator(mode="after")
+    def validate_quiz_payload(self):
+        if self.type == "quiz_card":
+            self.payload = QuizCardPublic.model_validate(self.payload).model_dump(
+                mode="json"
+            )
+        return self
+
+
+class PedagogicalDecision(Model):
+    action: TeachingAction
+    visual_mode: VisualMode = VisualMode.NONE
+    scaffolding_level: ScaffoldingLevel
+    rationale: str
+
+    def to_public(
+        self,
+        turn_id: str,
+        kp_id: Identifier,
+        decision_source: DecisionSource,
+        allowed_actions: list[TeachingAction],
+    ) -> "PublicDecisionSummary":
+        return PublicDecisionSummary(
+            **self.model_dump(),
+            turn_id=turn_id,
+            kp_id=kp_id,
+            decision_source=decision_source,
+            allowed_actions=allowed_actions,
+        )
+
+
+class PublicDecisionSummary(PedagogicalDecision):
+    turn_id: Identifier
+    kp_id: Identifier
+    decision_source: DecisionSource
+    allowed_actions: list[TeachingAction]
+
+
+class ChatMessagePublic(Model):
+    id: Identifier
+    turn_id: str | None
+    thread_id: str
+    seq_no: int
+    role: Literal["user", "assistant", "system"]
+    kp_id: str | None
+    status: Literal["streaming", "completed", "aborted", "failed"]
+    content_md: str
+    blocks: list[ContentBlockEnvelope]
+    decision: PublicDecisionSummary | None
+    created_at: str
