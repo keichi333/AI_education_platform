@@ -1,4 +1,5 @@
 import json
+import re
 
 from openai import OpenAIError
 
@@ -49,6 +50,37 @@ def constraints_for(
     )
 
 
+def route_visual(
+    action: TeachingAction,
+    proposed: VisualMode,
+    mode: str,
+    user_message: str,
+    previous_widget: bool,
+) -> VisualMode:
+    if mode not in {"teach", "review"} or action not in {
+        TeachingAction.EXPLAIN_CONCEPT,
+        TeachingAction.REMEDIATE_PREREQ,
+    }:
+        return VisualMode.NONE
+    if re.search(
+        r"(?:不要|不必|不用|无需|别).{0,6}(?:图|实验|交互)|只用文字", user_message
+    ):
+        return VisualMode.NONE
+    if re.search(
+        r"(?:想|要|请|给|做|来|用|再|能否|可以).{0,10}(?:交互实验|互动实验|可调参|滑块|交互演示|小实验)",
+        user_message,
+    ):
+        return VisualMode.INTERACTIVE_WIDGET
+    if re.search(
+        r"(?:画|绘制|用|给|请).{0,8}(?:图示|图解|图表|流程图|示意图|张图|个图)|画图",
+        user_message,
+    ):
+        return VisualMode.STEP_SVG
+    if proposed == VisualMode.INTERACTIVE_WIDGET and previous_widget:
+        return VisualMode.NONE
+    return proposed
+
+
 async def plan(
     client: LLMClient,
     turn_id: str,
@@ -57,6 +89,9 @@ async def plan(
     constraints: PolicyConstraints,
     summary: dict,
     action_hint: TeachingAction | None,
+    *,
+    mode: str = "teach",
+    user_message: str = "",
 ) -> PublicDecisionSummary:
     allowed = constraints.allowed_actions
     recommended = constraints.recommended_action
@@ -64,6 +99,7 @@ async def plan(
         raise ValueError("No legal teaching action")
     target, scaffold = difficulty(profile, state)
     action = recommended
+    proposed = VisualMode.NONE
     if len(allowed) == 1:
         source = DecisionSource.GUARDRAIL_FASTPATH
         reason = (
@@ -102,13 +138,17 @@ async def plan(
         except (StructuredOutputError, OpenAIError, TimeoutError):
             pass
         else:
-            if decision.action in allowed and decision.visual_mode == VisualMode.NONE:
+            if decision.action in allowed:
+                proposed = decision.visual_mode
                 source = DecisionSource.LLM_PLANNER
                 action = decision.action
                 reason = decision.rationale
     # Server owns difficulty, scaffolding, and identity, including on fast paths.
     return PedagogicalDecision(
         action=action,
+        visual_mode=route_visual(
+            action, proposed, mode, user_message, summary.get("previous_widget", False)
+        ),
         target_difficulty=target,
         scaffolding_level=scaffold,
         rationale=reason,

@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 2（V2.0 架构与 6 张工单已定稿冻结；按“后端三连 → 前端三连”推进，下一张派发 M2-01A）`
+- **当前阶段**：`Phase 2 后端推进中（M2-01A 已验收提交，后端 316 项全绿；下一张派发 M2-02A 旁问分支、结案回流与实验遥测）`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -44,8 +44,8 @@
 | 工单 ID | 任务名称 | 负责方 | 工单文档 | 状态 | 依赖 / 顺序 |
 |---|---|---|---|---|---|
 | `P2-SPEC` | Phase 2 增量架构 V2.0 定稿与 6 张原子工单签发 | Antigravity | [architecture-v2.md](docs/architecture-v2.md) | `[x]` | Phase 1 (`ca74e17`) |
-| `M2-01A` | 后端 1/3：迁移 002、规划器升级（策略矩阵 + `visual_mode`）与 `step_svg` / `interactive_widget` 动态生成 | Executor | [M2-01A](docs/tasks/M2-01A-backend-visuals-and-planner-upgrade.md) | `[ ]` | `ca74e17`（**下一张派发**） |
-| `M2-02A` | 后端 2/3：旁问分支无限嵌套隔离上下文、结案提炼 `BranchTakeaway` 回流与实验遥测 API | Executor | [M2-02A](docs/tasks/M2-02A-backend-branching-mergeback-and-telemetry.md) | `[ ]` | `M2-01A` |
+| `M2-01A` | 后端 1/3：迁移 002、规划器升级（策略矩阵 + `visual_mode`）与 `step_svg` / `interactive_widget` 动态生成 | Codex | [M2-01A](docs/tasks/M2-01A-backend-visuals-and-planner-upgrade.md) | `[x]` | `ca74e17` |
+| `M2-02A` | 后端 2/3：旁问分支无限嵌套隔离上下文、结案提炼 `BranchTakeaway` 回流与实验遥测 API | Executor | [M2-02A](docs/tasks/M2-02A-backend-branching-mergeback-and-telemetry.md) | `[ ]` | `M2-01A`（**下一张派发**） |
 | `M2-03A` | 后端 3/3：费曼偷看 `/peek` 防作弊、双图对照生成校验与质性闭环（Phase 2 后端收官） | Executor | [M2-03A](docs/tasks/M2-03A-backend-feynman-dual-diagram.md) | `[ ]` | `M2-02A` |
 | `M2-01B` | 前端 1/3：`StepSvgViewer`（单 SVG 分步显隐）与 `SandboxWidgetViewer`（Websandbox + KaTeX + 遥测） | Executor | [M2-01B](docs/tasks/M2-01B-frontend-step-svg-and-websandbox.md) | `[ ]` | `M2-03A`（或 `M2-01A` 后） |
 | `M2-02B` | 前端 2/3：跨 HTML/KaTeX/SVG 复合划选锚定、右栏卡片⇄全页嵌套与原位高亮回归 | Executor | [M2-02B](docs/tasks/M2-02B-frontend-selection-branching-and-return.md) | `[ ]` | `M2-01B`, `M2-02A` |
@@ -105,4 +105,5 @@
 - **2026-12-25 (`M1-03B` 验收通过)**：独立 Review 全部 10 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 225/225 通过。`orchestrator` / `planner` / `executor` / `prompts` / `turn_repo` 解耦清晰，三档分层与动态难度、Layer-1 快速通道、题卡防泄底校验与安全降级、`owner_turn_id` 并发保护及取消/异常状态恢复全部一次达标。
 - **2026-12-25 (`M1-03C` 验收通过 — Phase 1 后端收官)**：独立 Review 全部 5 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 236/236 通过。`sessions.py` 流前 priming 拦截 404/409/422 及 `_SSEStreamingResponse` + `anyio.CancelScope(shield=True)` 断连回收严谨；`turn_repo.load_session_messages()` 实时通过 `QuizContract.to_public()` 投影 `active_quiz` 与消息内嵌 `quiz_card`，零泄底；真实 `deepseek-flash` 端到端烟雾闭环（拆解→讲解→出题→恢复→提示→幂等判题）验证通过。Phase 1 验收清单 1–11 项已打勾，仅余第 12 项待 `M1-04` 前端全栈合龙。
 - **2026-12-26 (`M1-04` 验收通过 — Phase 1 MVP 全栈合龙)**：独立 Review 全部 19 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（20/20）与 `pnpm build` 全绿。完整同步三档分层与动态难度契约、引入轻量 `remark-gfm` 支持表格+KaTeX、`StudioShell` 消除双挂载、`useStudio` 实现单写锁/StrictMode 保护/`turn_id` 隔离与刷新恢复、`QuizCard` 落实服务端提示与同答幂等提交，并在真实浏览器结合 `deepseek-flash` 完成全闭环与 1440/1100/390px 响应式验收。Phase 1 十二项验收标准 100% 达标！
-- **2026-12-26 (`P2-SPEC` Phase 2 设计定稿)**：定稿增量架构契约 `docs/architecture-v2.md`（数据库迁移 `002_phase2_branches.sql`、规划器策略矩阵与 `visual_mode` 路由、双层可视化安全规范、无限嵌套旁问与 `BranchTakeaway` 回流、费曼双图对照与 `/peek` 防作弊），签发 `M2-01A / M2-01B / M2-02A / M2-02B / M2-03` 五张原子工单，零破坏兼容 Phase 1。
+- **2026-12-26 (`P2-SPEC` Phase 2 设计定稿)**：定稿增量架构契约 `docs/architecture-v2.md`（数据库迁移 `002_phase2_branches.sql`、规划器策略矩阵与 `visual_mode` 路由、双层可视化安全规范、无限嵌套旁问与 `BranchTakeaway` 回流、费曼双图对照与 `/peek` 防作弊），签发 `M2-01A / M2-02A / M2-03A / M2-01B / M2-02B / M2-03B` 六张原子工单，零破坏兼容 Phase 1。
+- **2026-12-26 (`M2-01A` 验收通过)**：独立 Review 全部 13 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 316/316 通过（含新增 80 项）。迁移 `002_phase2_branches.sql`、`domain/visuals.py` 静态安全防线、`planner.py` 策略矩阵与 `route_visual()` 硬门控、`orchestrator.py` 两步视觉生成（`block_start`→`content_block`）及失败纯文本无损降级均一次达标。

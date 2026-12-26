@@ -401,6 +401,104 @@ class QuizContract(_QuizFields):
         return QuizCardPublic(**data)
 
 
+class StepSvgItem(Model):
+    step: int = Field(strict=True)
+    say: Identifier
+
+
+class StepSvgPayload(Model):
+    title: Identifier
+    alt: Identifier
+    steps: list[StepSvgItem]
+    svg: str
+
+
+class InteractiveWidgetPayload(Model):
+    title: Identifier
+    summary: Identifier
+    initial_height: int = Field(strict=True)
+    css: str
+    html: str
+    js_functions: str
+    js_init: str
+
+
+class FeynmanDiffPayload(Model):
+    title: Identifier
+    verdict: Literal["correct", "partial", "incorrect"]
+    summary: Identifier
+    covered_points: list[str]
+    missing_points: list[str]
+    misconceptions: list[str]
+    learner_model_svg: str
+    standard_model_svg: str | None
+
+    @model_validator(mode="after")
+    def check_diagrams(self):
+        from .visuals import validate_svg_markup
+
+        if (self.verdict == "correct") != (self.standard_model_svg is None):
+            raise ValueError("仅全对时省略标准模型图")
+        validate_svg_markup(self.learner_model_svg)
+        if self.standard_model_svg is not None:
+            validate_svg_markup(self.standard_model_svg)
+        return self
+
+
+class TextAnchor(Model):
+    message_id: Identifier
+    block_id: Identifier
+    start: Count
+    end: Count
+    text: str = Field(min_length=1)
+    prefix: str = Field(max_length=24)
+    suffix: str = Field(max_length=24)
+
+    @model_validator(mode="after")
+    def check_range(self):
+        if self.end <= self.start:
+            raise ValueError("划选区间不能为空或倒置")
+        return self
+
+
+class WidgetAnchor(Model):
+    message_id: Identifier
+    block_id: Identifier
+    widget_title: Identifier
+    params_snapshot: dict[str, str | int | float | bool]
+    summary: str | None = None
+
+
+class BranchTakeaway(Model):
+    resolved: bool
+    one_line_summary: Identifier
+    clarified_points: list[str]
+    exposed_misconceptions: list[str]
+    prereq_gap_kp_id: Identifier | None
+
+
+class BranchPublic(Model):
+    id: Identifier
+    session_id: Identifier
+    parent_thread_id: Identifier
+    kp_id: Identifier
+    anchor_type: Literal["text", "widget"]
+    anchor: TextAnchor | WidgetAnchor
+    title: str
+    status: Literal["open", "resolved_merged", "closed"]
+    takeaway: BranchTakeaway | None
+    message_count: Count
+    created_at: str
+    updated_at: str
+    resolved_at: str | None
+
+    @model_validator(mode="after")
+    def check_anchor(self):
+        if (self.anchor_type == "text") != isinstance(self.anchor, TextAnchor):
+            raise ValueError("锚点与类型不匹配")
+        return self
+
+
 class ContentBlockEnvelope(Model):
     block_id: Identifier
     type: Literal["quiz_card", "step_svg", "interactive_widget", "feynman_diff"]
@@ -408,11 +506,21 @@ class ContentBlockEnvelope(Model):
     payload: dict[str, object]
 
     @model_validator(mode="after")
-    def validate_quiz_payload(self):
-        if self.type == "quiz_card":
-            self.payload = QuizCardPublic.model_validate(self.payload).model_dump(
-                mode="json"
-            )
+    def validate_payload(self):
+        from .visuals import validate_step_svg, validate_widget_payload
+
+        schema = {
+            "quiz_card": QuizCardPublic,
+            "step_svg": StepSvgPayload,
+            "interactive_widget": InteractiveWidgetPayload,
+            "feynman_diff": FeynmanDiffPayload,
+        }[self.type]
+        payload = schema.model_validate(self.payload)
+        if isinstance(payload, StepSvgPayload):
+            validate_step_svg(payload)
+        elif isinstance(payload, InteractiveWidgetPayload):
+            validate_widget_payload(payload)
+        self.payload = payload.model_dump(mode="json")
         return self
 
 

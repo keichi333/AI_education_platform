@@ -5,16 +5,18 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
+from uuid import uuid4
 
 from openai import OpenAIError
 
 from app.domain.dag import find_unmastered_prerequisites
-from app.domain.models import DecisionSource
+from app.domain.models import DecisionSource, VisualMode
 from app.domain.models import TeachingAction as A
 from app.domain.policy import review_constraints, select_next_kp
 from app.engine import executor, planner
 from app.engine.evaluator import Evaluator, _safe_hint
 from app.engine.llm_client import LLMClient, StructuredOutputError
+from app.engine.visual_generator import generate_visual
 from app.memory.service import MemoryService
 from app.storage import turn_repo
 from app.storage.course_repo import load_path
@@ -153,10 +155,12 @@ class TeachingOrchestrator:
             rules,
             summary,
             hint,
+            mode=turn.mode,
+            user_message=content if turn.intent == "message" else "",
         )
         turn.phase = "execute"
         if turn.text:
-            return kp, None, None
+            return kp, None, None, context
         action = turn.decision.action
         if action == A.REMEDIATE_PREREQ:
             ref = find_unmastered_prerequisites(kp.id, modules, data.states)[0]
@@ -178,7 +182,7 @@ class TeachingOrchestrator:
             turn.decision, turn.profile, rules, context, clarifying=bool(waiting)
         )
         if action != A.POP_QUIZ:
-            return kp, messages, None
+            return kp, messages, None, context
         try:
             quiz = await executor.generate_quiz(
                 client, messages, turn.decision, rules, turn.message_id
@@ -200,9 +204,10 @@ class TeachingOrchestrator:
                             turn.decision, turn.profile, rules, context
                         ),
                         None,
+                        context,
                     )
             raise
-        return kp, None, quiz
+        return kp, None, quiz, context
 
     async def run_teaching_turn(
         self,
@@ -234,7 +239,7 @@ class TeachingOrchestrator:
             if replay:
                 quiz, state = replay
             else:
-                kp, messages, quiz = await self._prepare(
+                kp, messages, quiz, context = await self._prepare(
                     turn, client, content, action_hint
                 )
             decision = turn.decision.model_dump(mode="json")
@@ -273,8 +278,40 @@ class TeachingOrchestrator:
                     quiz = executor.conversation_contract(
                         turn.decision.action, kp, turn.text, turn.message_id
                     )
+                mode = turn.decision.visual_mode
+                if quiz is None and mode != VisualMode.NONE:
+                    turn.phase = "persist"
+                    await turn_repo.checkpoint(self.db, turn)
+                    turn.phase = "execute"
+                    block_id = str(uuid4())
+                    yield OrchestratorEvent(
+                        "block_start",
+                        {**ids, "block_id": block_id, "block_type": mode.value},
+                    )
+                    try:
+                        turn.visual = await generate_visual(
+                            client,
+                            mode,
+                            block_id,
+                            context,
+                            turn.text,
+                            content if intent == "message" else None,
+                        )
+                    except (ValueError, OpenAIError, OSError, RuntimeError) as exc:
+                        # The optional visual must never discard a completed explanation.
+                        logger.warning(
+                            "Visual %s omitted for turn %s (%s)",
+                            mode,
+                            turn.id,
+                            type(exc).__name__,
+                        )
                 turn.phase = "persist"
                 state = await turn_repo.complete(self.db, turn, quiz)
+            if turn.visual:
+                yield OrchestratorEvent(
+                    "content_block",
+                    {**ids, "block": turn.visual.model_dump(mode="json")},
+                )
             if quiz and turn.decision.action == A.POP_QUIZ:
                 yield OrchestratorEvent(
                     "quiz_card",

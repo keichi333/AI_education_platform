@@ -11,7 +11,7 @@ _HISTORY = """CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT NOT NULL,
     applied_at TEXT NOT NULL
 );"""
-_MIGRATIONS = ("001_baseline.sql",)
+_MIGRATIONS = ("001_baseline.sql", "002_phase2_branches.sql")
 
 
 async def run_migrations(conn: aiosqlite.Connection) -> int:

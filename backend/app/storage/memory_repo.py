@@ -145,6 +145,28 @@ class MemoryRepository:
                 SELECT role,content_md FROM history WHERE recent<=10 ORDER BY seq_no""",
                 (session_id, thread_id),
             )
+            takeaways = (
+                await conn.execute_fetchall(
+                    """SELECT json_extract(takeaway_json, '$.one_line_summary') AS summary
+                FROM branches WHERE session_id=? AND status='resolved_merged'
+                AND json_valid(takeaway_json) AND summary IS NOT NULL
+                ORDER BY resolved_at DESC, rowid DESC LIMIT 3""",
+                    (session_id,),
+                )
+                if thread_id == "main"
+                else []
+            )
+            previous = await fetch_one(
+                conn,
+                """
+                SELECT EXISTS(SELECT 1 FROM json_each(m.blocks_json)
+                    WHERE type='object' AND json_extract(value,'$.type')='interactive_widget') AS widget
+                FROM messages m WHERE session_id=? AND thread_id=? AND kp_id=?
+                AND role='assistant' AND status='completed' ORDER BY seq_no DESC LIMIT 1""",
+                session_id,
+                thread_id,
+                kp_id,
+            )
             feedback = await fetch_one(
                 conn,
                 """SELECT verdict,error_type,feedback_md FROM quiz_interactions
@@ -162,4 +184,6 @@ class MemoryRepository:
             [chunks[key] for key in kp.source_chunk_ids],
             [dict(row) for row in messages],
             dict(feedback) if feedback else None,
+            [row["summary"] for row in takeaways],
+            bool(previous and previous["widget"]),
         )

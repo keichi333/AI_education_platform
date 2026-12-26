@@ -155,6 +155,7 @@ class Turn:
     profile: LearnerProfile = field(default_factory=LearnerProfile)
     pending: QuizContract | None = None
     decision: PublicDecisionSummary | None = None
+    visual: ContentBlockEnvelope | None = None
     text: str = ""
     first_token_ms: int | None = None
     call_count: int = 0
@@ -197,9 +198,13 @@ async def _replay(conn, turn, row):
     )
     turn.decision = PublicDecisionSummary.model_validate_json(row["decision_json"])
     saved = await fetch_one(
-        conn, "SELECT content_md FROM messages WHERE id=?", turn.message_id
+        conn, "SELECT content_md,blocks_json FROM messages WHERE id=?", turn.message_id
     )
     turn.text = saved["content_md"]
+    for block in json.loads(saved["blocks_json"]):
+        if block["type"] in ("step_svg", "interactive_widget"):
+            turn.visual = ContentBlockEnvelope.model_validate(block)
+            break
     card = await fetch_one(
         conn, "SELECT id FROM quiz_interactions WHERE turn_id=?", turn.id
     )
@@ -462,7 +467,7 @@ async def _record_action(conn, turn, data):
 async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
     async with db.write() as conn:
         data = await load_path(conn, turn.path_id, turn.session_id)
-        blocks = []
+        blocks = [turn.visual.model_dump(mode="json")] if turn.visual else []
         if quiz:
             await insert_quiz(
                 conn, quiz, turn.session_id, turn.path_id, turn.thread_id, turn.id

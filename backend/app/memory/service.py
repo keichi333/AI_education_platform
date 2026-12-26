@@ -22,9 +22,17 @@ class MemoryService:
     async def build_turn_context(
         self, session_id: str, path_id: str, kp_id: str, thread_id: str = "main"
     ) -> TurnContext:
-        kp, state, chunks, messages, feedback = await self.repo.context_data(
-            session_id, path_id, kp_id, thread_id
-        )
+        (
+            kp,
+            state,
+            chunks,
+            messages,
+            feedback,
+            takeaways,
+            previous_widget,
+        ) = await self.repo.context_data(session_id, path_id, kp_id, thread_id)
+        recent = messages[-4:]
+        latest_user = next((m for m in reversed(recent) if m["role"] == "user"), None)
         summary = {
             "kp_id": kp.id,
             "name": kp.name,
@@ -38,9 +46,14 @@ class MemoryService:
                 m.tag[:80] for m in state.active_misconceptions if not m.resolved
             ][:5],
             "recent_dialogue": [
-                {"role": m["role"], "excerpt": m["content_md"][:120]}
-                for m in messages[-4:]
+                {
+                    "role": m["role"],
+                    "excerpt": m["content_md"][: 480 if m is latest_user else 160],
+                }
+                for m in recent
             ],
+            "recent_branch_takeaways": takeaways,
+            "previous_widget": previous_widget,
             "last_verdict": feedback["verdict"] if feedback else None,
         }
         return TurnContext(
