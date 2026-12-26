@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 1 MVP 六大模块闭环 100% 验收完成（后端 236 项 + 前端 20 项全绿 + 真实浏览器闭环通过）；待确认启动 Phase 2`
+- **当前阶段**：`Phase 2（V2.0 架构与 5 张工单已定稿冻结；下一张派发 M2-01A 后端迁移 002、规划升级与视觉动态生成）`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -40,13 +40,15 @@
 | `M1-03C` | 会话/测验 REST & SSE 路由、轮次持久化、断流恢复与闭环集成测试 | Antigravity(执行官) | [M1-03C](docs/tasks/M1-03C-session-sse-api-and-recovery.md) | `[x]` | `M1-03B` |
 | `M1-04` | MVP 高级感学习工作台联调（含恢复、提示、终态与真实浏览器验收） | Antigravity(执行官) | [M1-04](docs/tasks/M1-04-mvp-learning-studio-ui.md) | `[x]` | `M0-02`, `M1-03C`（Phase 1 收官） |
 
-### Phase 2：高光交互体验（Phase 1 验收后细化工单）
-| 规划项 | 核心内容 | 状态 |
-|---|---|---|
-| `M2-01` | Tier 1 内联分步图解（`vibe-learning` 单 SVG `data-step`/`data-say` + 流式修复） | `[ ]` 待 Phase 1 验收后签发 |
-| `M2-02` | Tier 2 交互式小实验沙盒（剥离 `OpenIntelligentUI` Websandbox + KaTeX + 遥测 RPC） | `[ ]` 待 Phase 1 验收后签发 |
-| `M2-03` | 划选旁问分支（右侧卡片→全页嵌套→原位回归 + 关键收获回流记忆与学生模型） | `[ ]` 待 Phase 1 验收后签发 |
-| `M2-04` | 费曼复述模式与双图对照纠偏（接入质性通关闭环） | `[ ]` 待 Phase 1 验收后签发 |
+### Phase 2：高光交互体验（Architecture V2.0 已冻结，共 5 张原子工单）
+| 工单 ID | 任务名称 | 负责方 | 工单文档 | 状态 | 依赖 |
+|---|---|---|---|---|---|
+| `P2-SPEC` | Phase 2 增量架构 V2.0 定稿与 5 张原子工单签发 | Antigravity | [architecture-v2.md](docs/architecture-v2.md) | `[x]` | Phase 1 (`ca74e17`) |
+| `M2-01A` | 后端迁移 002、规划器升级（策略矩阵 + `visual_mode`）与 `step_svg` / `interactive_widget` 动态生成 | Executor | [M2-01A](docs/tasks/M2-01A-backend-visuals-and-planner-upgrade.md) | `[ ]` | `ca74e17`（**下一张派发**） |
+| `M2-01B` | 前端边讲边画：`StepSvgViewer`（单 SVG 分步显隐）与 `SandboxWidgetViewer`（Websandbox + KaTeX + 遥测） | Executor | [M2-01B](docs/tasks/M2-01B-frontend-step-svg-and-websandbox.md) | `[ ]` | `M2-01A`（可与 `M2-02A` 并行） |
+| `M2-02A` | 旁问分支后端：无限嵌套隔离上下文、结案提炼 `BranchTakeaway` 回流与实验遥测 API | Executor | [M2-02A](docs/tasks/M2-02A-backend-branching-mergeback-and-telemetry.md) | `[ ]` | `M2-01A`（可与 `M2-01B` 并行） |
+| `M2-02B` | 旁问分支前端：跨 HTML/KaTeX/SVG 复合划选锚定、右栏卡片⇄全页嵌套与原位高亮回归 | Executor | [M2-02B](docs/tasks/M2-02B-frontend-selection-branching-and-return.md) | `[ ]` | `M2-01B`, `M2-02A` |
+| `M2-03` | 费曼双图对照复述全栈闭环（隐去原文 + 偷看防作弊 + 双图纠偏）与 Phase 2 真实浏览器验收 | Executor | [M2-03](docs/tasks/M2-03-feynman-dual-diagram-and-phase2-e2e.md) | `[ ]` | `M2-01B`, `M2-02B` |
 
 ### Phase 3：智能进阶与科研可观测（Phase 2 验收后细化工单）
 | 规划项 | 核心内容 | 状态 |
@@ -74,7 +76,22 @@
 
 ---
 
-## 4. 审核日志与关键变更记录
+## 4. Phase 2 最终端到端验收清单（详见 `docs/architecture-v2.md` 第 7 节）
+
+- [ ] 1. 规划器结合语境合理路由 `none` / `step_svg` / `interactive_widget` 且不绕过 Layer-1。
+- [ ] 2. `step_svg` 分步图解流畅切换（`data-step` / `data-say`）、多图 ID 隔离且拦截恶意脚本与外链。
+- [ ] 3. `interactive_widget` 在零同源 Websandbox 内滑块实时联动 KaTeX 公式，零预制硬编码，支持导出独立 HTML。
+- [ ] 4. 实验滑块遥测节流落库 `behavior_signal`，不虚假提升掌握度。
+- [ ] 5. 划选正文/KaTeX/SVG 发起右栏旁问卡片，并可升格全页继续多层嵌套。
+- [ ] 6. 交互实验支持「带当前参数快照发起旁问」。
+- [ ] 7. 旁问上下文严格隔离，不污染主线 `interaction_state`、待完成测验或讲解计数。
+- [ ] 8. 点击「懂了，回主线」提炼 `BranchTakeaway` 回流记忆与活跃误解，并精准滚回锚点高亮闪烁。
+- [ ] 9. 费曼复述默认隐去原讲解（偷看调 `/peek` 记受助），生成双图对照并接入 `qualitative_verified` 闭环。
+- [ ] 10. Phase 1 全部既有测试 + Phase 2 新增测试全绿，真实浏览器结合 `deepseek-flash` 全套闭环通过。
+
+---
+
+## 5. 审核日志与关键变更记录
 
 - **2026-12-25 (`P0-GOV`)**：完成三大开源项目源码调研，建立 `AGENTS.md`、`PROGRESS.md`、`docs/architecture.md` V1.0、`docs/frontend-design-spec.md` V1.0 与首批 6 张工单。
 - **2026-12-25 (`P0-RFC`)**：完成 Codex 动手前 RFC 技术评审；全面采纳 D1–D8 全部 8 项高价值建议，升级 Architecture 与视觉规范至 V1.1，将 `M1-03` 拆分为 `M1-03A / M1-03B / M1-03C`（共 8 张 Phase 0/1 工单），新增 Phase 1 十二项最终验收标准。
@@ -87,3 +104,4 @@
 - **2026-12-25 (`M1-03B` 验收通过)**：独立 Review 全部 10 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 225/225 通过。`orchestrator` / `planner` / `executor` / `prompts` / `turn_repo` 解耦清晰，三档分层与动态难度、Layer-1 快速通道、题卡防泄底校验与安全降级、`owner_turn_id` 并发保护及取消/异常状态恢复全部一次达标。
 - **2026-12-25 (`M1-03C` 验收通过 — Phase 1 后端收官)**：独立 Review 全部 5 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 236/236 通过。`sessions.py` 流前 priming 拦截 404/409/422 及 `_SSEStreamingResponse` + `anyio.CancelScope(shield=True)` 断连回收严谨；`turn_repo.load_session_messages()` 实时通过 `QuizContract.to_public()` 投影 `active_quiz` 与消息内嵌 `quiz_card`，零泄底；真实 `deepseek-flash` 端到端烟雾闭环（拆解→讲解→出题→恢复→提示→幂等判题）验证通过。Phase 1 验收清单 1–11 项已打勾，仅余第 12 项待 `M1-04` 前端全栈合龙。
 - **2026-12-26 (`M1-04` 验收通过 — Phase 1 MVP 全栈合龙)**：独立 Review 全部 19 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（20/20）与 `pnpm build` 全绿。完整同步三档分层与动态难度契约、引入轻量 `remark-gfm` 支持表格+KaTeX、`StudioShell` 消除双挂载、`useStudio` 实现单写锁/StrictMode 保护/`turn_id` 隔离与刷新恢复、`QuizCard` 落实服务端提示与同答幂等提交，并在真实浏览器结合 `deepseek-flash` 完成全闭环与 1440/1100/390px 响应式验收。Phase 1 十二项验收标准 100% 达标！
+- **2026-12-26 (`P2-SPEC` Phase 2 设计定稿)**：定稿增量架构契约 `docs/architecture-v2.md`（数据库迁移 `002_phase2_branches.sql`、规划器策略矩阵与 `visual_mode` 路由、双层可视化安全规范、无限嵌套旁问与 `BranchTakeaway` 回流、费曼双图对照与 `/peek` 防作弊），签发 `M2-01A / M2-01B / M2-02A / M2-02B / M2-03` 五张原子工单，零破坏兼容 Phase 1。
