@@ -10,6 +10,8 @@ const EVENT_NAMES = new Set([
   'turn_started',
   'planning',
   'token',
+  'block_start',
+  'content_block',
   'quiz_card',
   'state_update',
   'done',

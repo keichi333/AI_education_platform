@@ -32,6 +32,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
     initial && { ...initial, messages: [], active_quiz: null });
   const [operation, setOperation] = useState<Operation | null>(null);
   const [error, setError] = useState("");
+  const [pendingBlock, setPendingBlock] = useState<Extract<SSEEvent, { event: "block_start" }>["data"]>();
   const [selection, setSelection] = useState<{ id: string | null }>();
   const owner = useRef<AbortController | null>(null);
 
@@ -119,6 +120,21 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
         }
         flush();
         if (event.event === "error") throw new Error(event.data.message);
+        if (event.event === "block_start") {
+          setPendingBlock(event.data);
+          return;
+        }
+        if (event.event === "content_block") {
+          const { block } = event.data;
+          setPendingBlock(prev => prev?.block_id === block.block_id ? undefined : prev);
+          setData(prev => prev && ({
+            ...prev,
+            messages: prev.messages.map(m =>
+              m.id !== messageId || m.blocks.some(b => b.block_id === block.block_id)
+                ? m : { ...m, blocks: [...m.blocks, block] }),
+          }));
+          return;
+        }
         if (event.event === "state_update") {
           const { session_interaction_state, active_kp_id, current_kp_id, kp_states,
             path_progress_pct, course_completed, all_remaining_deferred } = event.data;
@@ -127,7 +143,10 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
             session: { ...prev.session, active_kp_id, interaction_state: session_interaction_state } }));
           return;
         }
-        if (event.event === "done") done = true;
+        if (event.event === "done") {
+          done = true;
+          setPendingBlock(undefined);
+        }
         setData(prev => prev && ({
           ...prev,
           active_quiz: event.event === "quiz_card" ? event.data.quiz : prev.active_quiz,
@@ -135,7 +154,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
             if (m.id !== messageId) return m;
             switch (event.event) {
               case "planning": return { ...m, decision: event.data.decision };
-              case "quiz_card": return { ...m, blocks: [{ block_id: event.data.quiz.quiz_id,
+              case "quiz_card": return { ...m, blocks: [...m.blocks, { block_id: event.data.quiz.quiz_id,
                 type: "quiz_card", schema_version: 1, payload: { ...event.data.quiz } }] };
               case "done": return { ...m, decision: event.data.decision, status: "completed" };
             }
@@ -147,6 +166,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
         await streamTutorTurn(data.session.id, request, { signal, onEvent });
       } finally {
         accepting = false;
+        if (!signal.aborted) setPendingBlock(undefined);
         flush();
       }
       if (signal.aborted) return;
@@ -209,7 +229,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
     });
   }
 
-  return { data, operation, selection, busy: !!operation || waiting, error, sync, select, send, hint, grade };
+  return { data, operation, selection, pendingBlock, busy: !!operation || waiting, error, sync, select, send, hint, grade };
 }
 
 export type Controller = ReturnType<typeof useStudio>;

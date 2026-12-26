@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@jetbrains/websandbox':
+        specifier: ^1.2.1
+        version: 1.4.3
       dompurify:
         specifier: ^3
         version: 3.5.2
@@ -318,6 +321,9 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [win32]
+
+  '@jetbrains/websandbox@1.4.3':
+    resolution: {integrity: sha512-SSm2ouCrjE1YWkPLyMM2XCCLVUEg4IlW9hjfC9PpB3gqk+1y7Sg6lEAiYLXvPFCz1bu7PruJrtaHElnCprI/FA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1817,6 +1823,8 @@ snapshots:
 
   '@img/sharp-win32-x64@0.35.6':
     optional: true
+
+  '@jetbrains/websandbox@1.4.3': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

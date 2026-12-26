@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ChevronsRight } from "lucide-react";
-import type { PublicDecisionSummary, QuizCardPublic } from "../../types/tutor";
+import type { InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
+import StepSvgViewer from "../visuals/StepSvgViewer";
+import SandboxWidgetViewer from "../visuals/SandboxWidgetViewer";
 import type { Controller, Studio } from "../../lib/useStudio";
 import { actions, context, difficulty, stages } from "../common/learning";
 import MarkdownMath from "../common/MarkdownMath";
@@ -53,7 +55,18 @@ function Composer({ controller }: { controller: Controller }) {
   </div>;
 }
 
-export default function TeachingStream({ data, controller }: { data: Studio; controller: Controller }) {
+const loadingLabels = {
+  step_svg: "正在绘制分步图解…",
+  interactive_widget: "正在构建交互实验…",
+  feynman_diff: "正在绘制对照图解…",
+};
+
+export default function TeachingStream({ data, controller, onOpenBranchFromWidget }: {
+  data: Studio;
+  controller: Controller;
+  onOpenBranchFromWidget?: (anchor: WidgetAnchor) => void;
+}) {
+  const { pendingBlock } = controller;
   const { send, select, busy, error, operation, sync, selection } = controller;
   const { module, point, state } = context(data);
   const { messages, active_quiz, course_completed, all_remaining_deferred } = data;
@@ -134,17 +147,32 @@ export default function TeachingStream({ data, controller }: { data: Studio; con
           {m.content_md && <MarkdownMath content={m.content_md} isStreaming={m.status === "streaming"}
             messageId={m.id} blockId="body" />}
           {m.blocks.map(b => {
-            if (b.type !== "quiz_card" || b.schema_version !== 1) return null;
+            if (b.schema_version !== 1) return null;
+            if (b.type === "step_svg") {
+              return <StepSvgViewer key={b.block_id} messageId={m.id} blockId={b.block_id}
+                payload={b.payload as unknown as StepSvgPayload}/>;
+            }
+            if (b.type === "interactive_widget") {
+              return <SandboxWidgetViewer key={b.block_id} messageId={m.id} blockId={b.block_id}
+                payload={b.payload as unknown as InteractiveWidgetPayload}
+                kpId={m.kp_id} sessionId={data.session.id} threadId={m.thread_id}
+                onOpenBranchFromWidget={onOpenBranchFromWidget}/>;
+            }
+            if (b.type !== "quiz_card") return null;
             const quiz = active_quiz && b.payload.quiz_id === active_quiz.quiz_id
               ? active_quiz : b.payload as unknown as QuizCardPublic;
             return <QuizCard key={b.block_id} quiz={quiz} blockId={b.block_id} messageId={m.id}
               controller={controller} canContinue={!!(canContinue && continueInCard && b === latestQuiz)}/>;
           })}
+          {pendingBlock?.message_id === m.id && pendingBlock.turn_id === m.turn_id &&
+            <div className="visual-note" role="status">
+              {loadingLabels[pendingBlock.block_type]}<div className="loading-line"/>
+            </div>}
           {["aborted","failed"].includes(m.status) && <small>本轮未完成</small>}
         </article>)}
         {standalone && <QuizCard key={active_quiz.quiz_id} quiz={active_quiz} blockId={active_quiz.quiz_id}
           messageId={active_quiz.message_id ?? active_quiz.quiz_id} controller={controller} canContinue={false}/>}
-        {busy && !error && operation !== "select" && <div className="loading-line" role="progressbar" aria-label="处理中" />}
+        {busy && !pendingBlock && !error && operation !== "select" && <div className="loading-line" role="progressbar" aria-label="处理中" />}
         {course_completed ? <section className="outcome">
           <h2>课程已完成</h2><p>已掌握全部 {data.kp_states.length} 个知识点。选择路径中的任一节点即可回顾。</p>
         </section> : all_remaining_deferred ? <section className="outcome">

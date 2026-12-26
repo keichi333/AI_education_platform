@@ -110,6 +110,90 @@ export interface ContentBlockEnvelope {
   payload: Record<string, unknown>;
 }
 
+export interface StepSvgItem {
+  step: number;
+  say: string;
+}
+
+export interface StepSvgPayload {
+  title: string;
+  alt: string;
+  steps: StepSvgItem[];
+  svg: string;
+}
+
+export interface InteractiveWidgetPayload {
+  title: string;
+  summary: string;
+  initial_height: number;
+  css: string;
+  html: string;
+  js_functions: string;
+  js_init: string;
+}
+
+export interface FeynmanDiffPayload {
+  title: string;
+  verdict: Verdict;
+  summary: string;
+  covered_points: string[];
+  missing_points: string[];
+  misconceptions: string[];
+  learner_model_svg: string;
+  standard_model_svg: string | null;
+}
+
+export interface TextAnchor {
+  message_id: string;
+  block_id: string;
+  start: number;
+  end: number;
+  text: string;
+  prefix: string;
+  suffix: string;
+}
+
+export interface WidgetAnchor {
+  message_id: string;
+  block_id: string;
+  widget_title: string;
+  params_snapshot: Record<string, string | number | boolean>;
+  summary?: string;
+}
+
+export interface BranchTakeaway {
+  resolved: boolean;
+  one_line_summary: string;
+  clarified_points: string[];
+  exposed_misconceptions: string[];
+  prereq_gap_kp_id: string | null;
+}
+
+export interface BranchPublic {
+  id: string;
+  session_id: string;
+  parent_thread_id: string;
+  kp_id: string;
+  anchor_type: "text" | "widget";
+  anchor: TextAnchor | WidgetAnchor;
+  title: string;
+  status: "open" | "resolved_merged" | "closed";
+  takeaway: BranchTakeaway | null;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+}
+
+export interface WidgetTelemetry {
+  kp_id: string;
+  block_id: string;
+  thread_id?: string;
+  action: string;
+  params_snapshot: WidgetAnchor["params_snapshot"];
+  summary?: string;
+}
+
 export interface QuizCardPublic {
   quiz_id: string;
   kp_id: string;
@@ -248,7 +332,8 @@ export interface QuizResult extends PathProgress {
 
 export type TurnRequest = {
   request_id: string;
-  thread_id?: "main";
+  thread_id?: string;
+  compact?: boolean;
   action_hint?: TeachingAction | null;
 } & (
   | { intent: "message"; content: string }
@@ -256,6 +341,12 @@ export type TurnRequest = {
 );
 
 interface EventPayloads {
+  block_start: {
+    message_id: string;
+    block_id: string;
+    block_type: "step_svg" | "interactive_widget" | "feynman_diff";
+  };
+  content_block: { message_id: string; block: ContentBlockEnvelope };
   turn_started: { message_id: string; request_id: string; kp_id: string };
   planning: { decision: PublicDecisionSummary };
   token: { message_id: string; seq: number; delta: string };

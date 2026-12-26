@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@jetbrains/websandbox": "^1.2.1",
     "dompurify": "^3",
     "katex": "^0.16",
     "lucide-react": "latest",

@@ -1,7 +1,7 @@
 import type {
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
   QuizHint, QuizResult, QuizSubmission, Sample, SelectKpRequest,
-  SelectKpResponse, SessionMessagesSnapshot,
+  SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
 } from "../types/tutor";
 
 const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
@@ -59,3 +59,11 @@ export const requestQuizHint = (quizId: string) =>
 
 export const submitQuiz = (quizId: string, payload: QuizSubmission) =>
   request<QuizResult>(`/quizzes/${encodeURIComponent(quizId)}/submit`, post(payload));
+
+export async function sendWidgetTelemetry(sessionId: string, payload: WidgetTelemetry): Promise<void> {
+  try {
+    await apiFetch(`/sessions/${encodeURIComponent(sessionId)}/widget-telemetry`, post(payload));
+  } catch {
+    // Optional behavioral evidence must never block the experiment or change mastery.
+  }
+}
