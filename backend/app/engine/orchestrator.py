@@ -1,6 +1,7 @@
 """Transport-independent teaching turns. Close the iterator on disconnect."""
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import aclosing
@@ -13,7 +14,7 @@ from app.domain.dag import find_unmastered_prerequisites
 from app.domain.models import DecisionSource, VisualMode
 from app.domain.models import TeachingAction as A
 from app.domain.policy import review_constraints, select_next_kp
-from app.engine import executor, planner
+from app.engine import executor, planner, prompts
 from app.engine.evaluator import Evaluator, _safe_hint
 from app.engine.llm_client import LLMClient, StructuredOutputError
 from app.engine.visual_generator import generate_visual
@@ -105,6 +106,28 @@ class TeachingOrchestrator:
         self.planner_client = planner_client or llm_client
 
     async def _prepare(self, turn, client, content, hint):
+        if turn.thread_id != "main":
+            turn.phase = "plan"
+            context = await self.memory.build_branch_context(
+                turn.session_id, turn.path_id, turn.thread_id
+            )
+            turn.decision = planner.plan_branch(
+                turn.id,
+                turn.kp_id,
+                content if turn.intent == "message" else "",
+                turn.compact,
+            )
+            style = (
+                "适配侧栏小卡片，用 2–4 句精炼直答。"
+                if turn.compact
+                else "针对追问深入解释原因，必要时分步推导。"
+            )
+            messages = [
+                {"role": "system", "content": prompts.BRANCH + style},
+                {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+            ]
+            turn.phase = "execute"
+            return None, messages, None, context
         pending = turn.pending
         if pending and waiting_state(pending.assessment_kind) != "awaiting_quiz":
             evaluator = Evaluator(self.quiz_repo, client, owner_turn_id=turn.id)
@@ -217,16 +240,17 @@ class TeachingOrchestrator:
         content: str | None = None,
         thread_id: str = "main",
         action_hint: A | None = None,
+        compact: bool = False,
     ) -> AsyncIterator[OrchestratorEvent]:
         if (
             not request_id.strip()
             or intent not in ("start", "continue", "message")
-            or thread_id != "main"
+            or not thread_id.strip()
         ):
             raise ValueError("无效的轮次请求")
         if intent == "message" and not (content and content.strip()):
             raise ValueError("消息不能为空")
-        turn = Turn(session_id, request_id, intent, thread_id)
+        turn = Turn(session_id, request_id, intent, thread_id, compact=compact)
         started = False
         try:
             replay = await turn_repo.begin(self.db, turn, content)
@@ -275,9 +299,10 @@ class TeachingOrchestrator:
                             )
                     if not turn.text.strip():
                         raise ValueError("Empty teaching response")
-                    quiz = executor.conversation_contract(
-                        turn.decision.action, kp, turn.text, turn.message_id
-                    )
+                    if thread_id == "main":
+                        quiz = executor.conversation_contract(
+                            turn.decision.action, kp, turn.text, turn.message_id
+                        )
                 mode = turn.decision.visual_mode
                 if quiz is None and mode != VisualMode.NONE:
                     turn.phase = "persist"
@@ -320,7 +345,8 @@ class TeachingOrchestrator:
                         "quiz": quiz.to_public().model_dump(mode="json"),
                     },
                 )
-            yield OrchestratorEvent("state_update", state)
+            if state is not None:
+                yield OrchestratorEvent("state_update", state)
             yield OrchestratorEvent(
                 "done", {**ids, "persisted": True, "decision": decision}
             )

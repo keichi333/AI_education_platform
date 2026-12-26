@@ -24,7 +24,8 @@ class TurnRequest(Model):
     request_id: Identifier
     intent: Literal["start", "continue", "message"]
     content: str | None = None
-    thread_id: Literal["main"] = "main"
+    thread_id: Identifier = "main"
+    compact: bool = False
     action_hint: TeachingAction | None = None
 
     @model_validator(mode="after")
@@ -84,6 +85,7 @@ async def run_session_turn(
         content=body.content,
         thread_id=body.thread_id,
         action_hint=body.action_hint,
+        compact=body.compact,
     )
     # Prime the first event before entering StreamingResponse so pre-stream
     # errors (404/409/422) return structured JSON HTTP responses.

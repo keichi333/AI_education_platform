@@ -95,6 +95,18 @@ async def scoring_history(
     return [AttemptRecord(**dict(row)) for row in rows]
 
 
+async def recent_takeaways(conn, session_id, kp_id=None, limit=3):
+    rows = await conn.execute_fetchall(
+        """
+        SELECT json_extract(takeaway_json, '$.one_line_summary') AS summary
+        FROM branches WHERE session_id=? AND status='resolved_merged'
+        AND (? IS NULL OR kp_id=?) AND json_valid(takeaway_json) AND summary IS NOT NULL
+        ORDER BY resolved_at DESC, rowid DESC LIMIT ?""",
+        (session_id, kp_id, kp_id, max(0, limit)),
+    )
+    return [row["summary"] for row in rows]
+
+
 class MemoryRepository:
     def __init__(self, db: Database):
         self.db = db
@@ -146,15 +158,7 @@ class MemoryRepository:
                 (session_id, thread_id),
             )
             takeaways = (
-                await conn.execute_fetchall(
-                    """SELECT json_extract(takeaway_json, '$.one_line_summary') AS summary
-                FROM branches WHERE session_id=? AND status='resolved_merged'
-                AND json_valid(takeaway_json) AND summary IS NOT NULL
-                ORDER BY resolved_at DESC, rowid DESC LIMIT 3""",
-                    (session_id,),
-                )
-                if thread_id == "main"
-                else []
+                await recent_takeaways(conn, session_id) if thread_id == "main" else []
             )
             previous = await fetch_one(
                 conn,
@@ -184,6 +188,6 @@ class MemoryRepository:
             [chunks[key] for key in kp.source_chunk_ids],
             [dict(row) for row in messages],
             dict(feedback) if feedback else None,
-            [row["summary"] for row in takeaways],
+            takeaways,
             bool(previous and previous["widget"]),
         )

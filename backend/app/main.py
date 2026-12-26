@@ -7,13 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.api import courses, paths, quizzes, sessions
+from app.api import branches, courses, paths, quizzes, sessions
 from app.api.quizzes import ServiceUnavailableError
 from app.config import BACKEND, Settings
+from app.engine.branch_summarizer import BranchSummarizer
 from app.engine.evaluator import Evaluator
 from app.engine.llm_client import LLMClient, OpenAICompatLLMClient
 from app.engine.orchestrator import TeachingOrchestrator
 from app.memory.service import MemoryService
+from app.storage.branch_repo import BranchConflict, BranchNotFound, BranchRepository
 from app.storage.course_repo import CourseRepository, MissingPath, SelectionConflict
 from app.storage.database import connect_database
 from app.storage.memory_repo import MemoryRepository
@@ -70,6 +72,8 @@ def _validation_message(exc: RequestValidationError) -> str:
 
 def _register_exception_handlers(app: FastAPI) -> None:
     mappings: list[tuple[type[Exception], int, str]] = [
+        (BranchNotFound, 404, "branch_not_found"),
+        (BranchConflict, 409, "branch_conflict"),
         (SessionNotFound, 404, "session_not_found"),
         (QuizNotFound, 404, "quiz_not_found"),
         (MissingPath, 404, "path_not_found"),
@@ -124,7 +128,11 @@ def create_app(
                 app.state.llm_client = client
                 stack.push_async_callback(client.close)
             db = app.state.course_repo.db
-            app.state.memory_service = MemoryService(MemoryRepository(db))
+            app.state.branch_repo = BranchRepository(db)
+            app.state.branch_summarizer = BranchSummarizer(app.state.llm_client)
+            app.state.memory_service = MemoryService(
+                MemoryRepository(db), app.state.branch_repo
+            )
             app.state.quiz_repo = QuizRepository(db)
             app.state.evaluator = Evaluator(app.state.quiz_repo, app.state.llm_client)
             planner_client = None
@@ -147,6 +155,7 @@ def create_app(
     app.include_router(courses.router, prefix="/api/v1")
     app.include_router(paths.router, prefix="/api/v1")
     app.include_router(sessions.router, prefix="/api/v1")
+    app.include_router(branches.router, prefix="/api/v1")
     app.include_router(quizzes.router, prefix="/api/v1")
     app.add_middleware(
         CORSMiddleware,

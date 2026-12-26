@@ -40,7 +40,7 @@ async def generate_visual(
 
     material = {
         key: context[key]
-        for key in ("knowledge_point", "source_chunks", "prerequisite")
+        for key in ("knowledge_point", "source_chunks", "prerequisite", "lineage")
         if key in context
     }
     material.update(explanation=explanation, user_request=user_request)

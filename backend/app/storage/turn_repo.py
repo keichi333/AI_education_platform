@@ -23,6 +23,7 @@ from app.domain.models import (
 )
 from app.domain.models import TeachingAction as A
 from app.engine.prompts import PROMPT_VERSION
+from app.storage.branch_repo import BranchConflict, read_branch
 from app.storage.course_repo import load_path
 from app.storage.database import Database, fetch_one
 from app.storage.memory_repo import Evidence, insert_evidence
@@ -63,6 +64,8 @@ async def load_session_messages(
         )
         if session_row is None:
             raise SessionNotFound("会话不存在")
+        if thread_id != "main":
+            await read_branch(conn, session_id, thread_id)
         data = await load_path(conn, session_row["path_id"], session_id)
         selection = data.selection()
         active_row = await fetch_one(
@@ -164,6 +167,7 @@ class Turn:
     phase: str = "eval"
     mode: str = "teach"
     next_id: str | None = None
+    compact: bool = False
 
     def elapsed(self):
         return round(1000 * (perf_counter() - self.started))
@@ -205,6 +209,8 @@ async def _replay(conn, turn, row):
         if block["type"] in ("step_svg", "interactive_widget"):
             turn.visual = ContentBlockEnvelope.model_validate(block)
             break
+    if turn.thread_id != "main":
+        return None, None
     card = await fetch_one(
         conn, "SELECT id FROM quiz_interactions WHERE turn_id=?", turn.id
     )
@@ -220,6 +226,11 @@ async def begin(db: Database, turn: Turn, content: str | None):
         if not session:
             raise SessionNotFound("会话不存在")
         turn.path_id = session["path_id"]
+        branch = (
+            await read_branch(conn, turn.session_id, turn.thread_id)
+            if turn.thread_id != "main"
+            else None
+        )
         existing = await fetch_one(
             conn,
             "SELECT * FROM teaching_turns WHERE session_id=? AND request_id=?",
@@ -227,37 +238,48 @@ async def begin(db: Database, turn: Turn, content: str | None):
             turn.request_id,
         )
         if existing:
+            if existing["thread_id"] != turn.thread_id:
+                raise TurnConflict("请求 ID 已用于其他线程")
             if existing["status"] == "completed":
                 return await _replay(conn, turn, existing)
             raise TurnConflict("该请求正在执行或已中止，请核对会话状态")
-        turn.original_state = session["interaction_state"]
-        if turn.original_state in ("generating", "grading") or await fetch_one(
+        if await fetch_one(
             conn,
-            "SELECT 1 FROM teaching_turns WHERE session_id=? AND status='running'",
+            "SELECT 1 FROM teaching_turns WHERE session_id=? AND thread_id=? AND status='running'",
             turn.session_id,
+            turn.thread_id,
         ):
-            raise TurnConflict("会话正在执行其他操作")
-        turn.profile = LearnerProfile.model_validate_json(
-            session["learner_profile_json"]
-        )
-        turn.pending = await _pending(conn, turn)
-        if turn.pending and turn.intent != "message":
-            raise TurnConflict("请先处理未完成的交互")
-        if turn.original_state.startswith("awaiting_") and not turn.pending:
-            raise TurnConflict("缺少待评价交互")
-        data = await load_path(conn, turn.path_id, turn.session_id)
-        turn.kp_id = (
-            turn.pending.kp_id
-            if turn.pending
-            else session["active_kp_id"] or data.path.current_kp_id
-        )
-        if turn.kp_id is None:
-            if not (
-                data.selection().all_remaining_deferred
-                or data.selection().course_completed
-            ):
-                raise TurnConflict("请先恢复前置知识点")
-            turn.kp_id = next(iter(data.states))
+            raise TurnConflict("线程正在生成回答")
+        if branch:
+            if branch.status != "open":
+                raise BranchConflict("分支已结案")
+            turn.mode = "branch"
+            turn.kp_id = branch.kp_id
+        else:
+            turn.original_state = session["interaction_state"]
+            if turn.original_state in ("generating", "grading"):
+                raise TurnConflict("会话正在执行其他操作")
+            turn.profile = LearnerProfile.model_validate_json(
+                session["learner_profile_json"]
+            )
+            turn.pending = await _pending(conn, turn)
+            if turn.pending and turn.intent != "message":
+                raise TurnConflict("请先处理未完成的交互")
+            if turn.original_state.startswith("awaiting_") and not turn.pending:
+                raise TurnConflict("缺少待评价交互")
+            data = await load_path(conn, turn.path_id, turn.session_id)
+            turn.kp_id = (
+                turn.pending.kp_id
+                if turn.pending
+                else session["active_kp_id"] or data.path.current_kp_id
+            )
+            if turn.kp_id is None:
+                if not (
+                    data.selection().all_remaining_deferred
+                    or data.selection().course_completed
+                ):
+                    raise TurnConflict("请先恢复前置知识点")
+                turn.kp_id = next(iter(data.states))
         stamp = now()
         user_id = str(uuid4()) if turn.intent == "message" else None
         await conn.execute(
@@ -285,8 +307,9 @@ async def begin(db: Database, turn: Turn, content: str | None):
                 turn.thread_id,
             )
         )["n"]
-        sql = """INSERT INTO messages(id,session_id,turn_id,thread_id,seq_no,role,kp_id,status,
-            content_md,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)"""
+        sql = """INSERT INTO messages(id,session_id,turn_id,thread_id,parent_thread_id,seq_no,role,kp_id,status,
+            content_md,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"""
+        parent = branch.parent_thread_id if branch else None
         if user_id:
             await conn.execute(
                 sql,
@@ -295,6 +318,7 @@ async def begin(db: Database, turn: Turn, content: str | None):
                     turn.session_id,
                     turn.id,
                     turn.thread_id,
+                    parent,
                     seq,
                     "user",
                     turn.kp_id,
@@ -312,6 +336,7 @@ async def begin(db: Database, turn: Turn, content: str | None):
                 turn.session_id,
                 turn.id,
                 turn.thread_id,
+                parent,
                 seq,
                 "assistant",
                 turn.kp_id,
@@ -321,7 +346,8 @@ async def begin(db: Database, turn: Turn, content: str | None):
                 stamp,
             ),
         )
-        await set_session_state(conn, turn.session_id, "generating")
+        if not branch:
+            await set_session_state(conn, turn.session_id, "generating")
     return None
 
 
@@ -368,7 +394,7 @@ async def _finish(conn, turn, status, blocks="[]"):
 
 async def interrupt(db: Database, turn: Turn, status: str):
     async with db.write() as conn:
-        if not await _finish(conn, turn, status):
+        if not await _finish(conn, turn, status) or turn.thread_id != "main":
             return
         # Cancellation can arrive after the grading claim commits but before
         # the evaluator receives it. Release only this turn's own claim.
@@ -466,8 +492,14 @@ async def _record_action(conn, turn, data):
 
 async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
     async with db.write() as conn:
-        data = await load_path(conn, turn.path_id, turn.session_id)
         blocks = [turn.visual.model_dump(mode="json")] if turn.visual else []
+        if turn.thread_id != "main":
+            if quiz or not await _finish(
+                conn, turn, "completed", json.dumps(blocks, ensure_ascii=False)
+            ):
+                raise TurnConflict("分支轮次无法提交")
+            return None
+        data = await load_path(conn, turn.path_id, turn.session_id)
         if quiz:
             await insert_quiz(
                 conn, quiz, turn.session_id, turn.path_id, turn.thread_id, turn.id

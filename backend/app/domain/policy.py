@@ -34,6 +34,15 @@ def select_next_kp(
     return None
 
 
+def branch_constraints() -> PolicyConstraints:
+    """A side conversation cannot start a main assessment or advance a path."""
+    return PolicyConstraints(
+        allowed_actions=[Action.EXPLAIN_CONCEPT],
+        recommended_action=Action.EXPLAIN_CONCEPT,
+        mandatory_guidance=["仅回答锚点旁问，不推进主线，不出题或代答。"],
+    )
+
+
 def review_constraints() -> PolicyConstraints:
     """After completion, allow review without reopening the teaching loop."""
     return PolicyConstraints(

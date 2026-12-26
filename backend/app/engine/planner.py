@@ -16,7 +16,11 @@ from app.domain.models import (
     TeachingAction,
     VisualMode,
 )
-from app.domain.policy import clarification_constraints, compute_policy_constraints
+from app.domain.policy import (
+    branch_constraints,
+    clarification_constraints,
+    compute_policy_constraints,
+)
 from app.engine import prompts
 from app.engine.llm_client import LLMCallOptions, LLMClient, StructuredOutputError
 
@@ -57,7 +61,7 @@ def route_visual(
     user_message: str,
     previous_widget: bool,
 ) -> VisualMode:
-    if mode not in {"teach", "review"} or action not in {
+    if mode not in {"teach", "review", "branch"} or action not in {
         TeachingAction.EXPLAIN_CONCEPT,
         TeachingAction.REMEDIATE_PREREQ,
     }:
@@ -70,15 +74,38 @@ def route_visual(
         r"(?:想|要|请|给|做|来|用|再|能否|可以).{0,10}(?:交互实验|互动实验|可调参|滑块|交互演示|小实验)",
         user_message,
     ):
-        return VisualMode.INTERACTIVE_WIDGET
+        return VisualMode.NONE if mode == "branch" else VisualMode.INTERACTIVE_WIDGET
     if re.search(
         r"(?:画|绘制|用|给|请).{0,8}(?:图示|图解|图表|流程图|示意图|张图|个图)|画图",
         user_message,
     ):
         return VisualMode.STEP_SVG
-    if proposed == VisualMode.INTERACTIVE_WIDGET and previous_widget:
+    if proposed == VisualMode.INTERACTIVE_WIDGET and (
+        previous_widget or mode == "branch"
+    ):
         return VisualMode.NONE
     return proposed
+
+
+def plan_branch(
+    turn_id: str, kp_id: str, question: str, compact: bool
+) -> PublicDecisionSummary:
+    rules = branch_constraints()
+    action = rules.recommended_action
+    visual = (
+        VisualMode.NONE
+        if compact
+        else route_visual(action, VisualMode.NONE, "branch", question, False)
+    )
+    return PedagogicalDecision(
+        action=action,
+        visual_mode=visual,
+        target_difficulty=DifficultyLevel.MEDIUM,
+        scaffolding_level=ScaffoldingLevel.MEDIUM,
+        rationale=rules.mandatory_guidance[0],
+    ).to_public(
+        turn_id, kp_id, DecisionSource.GUARDRAIL_FASTPATH, rules.allowed_actions
+    )
 
 
 async def plan(

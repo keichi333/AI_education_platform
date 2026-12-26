@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from app.storage.branch_repo import BranchRepository
 from app.storage.memory_repo import MemoryRepository
 
 
@@ -10,8 +11,16 @@ class TurnContext:
 
 
 class MemoryService:
-    def __init__(self, repo: MemoryRepository):
+    def __init__(
+        self, repo: MemoryRepository, branches: BranchRepository | None = None
+    ):
         self.repo = repo
+        self.branches = branches or BranchRepository(repo.db)
+
+    async def build_branch_context(
+        self, session_id: str, path_id: str, branch_id: str
+    ) -> dict:
+        return await self.branches.context(session_id, path_id, branch_id)
 
     async def append_evidence(self, **fields) -> str:
         return await self.repo.append_evidence(**fields)
