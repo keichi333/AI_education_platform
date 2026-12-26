@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
+import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 
 export interface MarkdownMathProps {
@@ -13,7 +14,7 @@ export interface MarkdownMathProps {
   className?: string;
 }
 
-const remarkPlugins = [remarkMath];
+const remarkPlugins = [remarkMath, remarkGfm];
 const rehypePlugins = [rehypeKatex];
 
 const RenderedMarkdown = memo(function RenderedMarkdown({ markdown }: { markdown: string }) {

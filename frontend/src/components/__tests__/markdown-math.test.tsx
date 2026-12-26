@@ -6,6 +6,13 @@ import MarkdownMath from "../common/MarkdownMath";
 describe("MarkdownMath", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("renders a Markdown table containing inline math", () => {
+    const { container } = render(
+      <MarkdownMath content={"| 项 | 值 |\n| --- | --- |\n| 测试 | $x$ |"} messageId="m" blockId="b" />,
+    );
+    expect(container.querySelector("table td .katex")).not.toBeNull();
+  });
+
   it("keeps an unfinished streaming formula as plain text until it closes", () => {
     const { container, rerender } = render(
       <MarkdownMath content="先看 $x^" messageId="message-1" blockId="block-1" isStreaming />,

@@ -5,6 +5,8 @@ export type ConfidenceLevel = "low" | "medium" | "high";
 export type SessionInteractionState = "idle" | "generating" | "awaiting_quiz" | "awaiting_retell" | "awaiting_probe" | "grading" | "completed";
 export type TeachingAction = "DIAGNOSE_PROBE" | "EXPLAIN_CONCEPT" | "SOCRATIC_QUESTION" | "FEYNMAN_RETELL" | "POP_QUIZ" | "REMEDIATE_PREREQ" | "ADVANCE_NEXT";
 export type ScaffoldingLevel = "low" | "medium" | "high";
+export type LearnerLevel = "beginner" | "intermediate" | "advanced";
+export type DifficultyLevel = "easy" | "medium" | "hard";
 export type VisualMode = "none" | "step_svg" | "interactive_widget";
 export type DecisionSource = "llm_planner" | "guardrail_fastpath" | "user_intent_fastpath" | "fallback";
 export type AssessmentKind = "diagnostic" | "socratic" | "recall" | "application" | "feynman" | "transfer";
@@ -68,6 +70,7 @@ export interface SessionPublic {
   path_id: string;
   mode: "study" | "feynman" | "remediation";
   interaction_state: SessionInteractionState;
+  learner_level: LearnerLevel;
   active_kp_id: string | null;
   created_at: string;
   updated_at: string;
@@ -131,6 +134,7 @@ export interface PublicDecisionSummary {
   action: TeachingAction;
   visual_mode: VisualMode;
   scaffolding_level: ScaffoldingLevel;
+  target_difficulty: DifficultyLevel;
   decision_source: DecisionSource;
   allowed_actions: TeachingAction[];
   rationale: string;
@@ -205,7 +209,12 @@ export interface Sample {
   recommended_goal: string;
 }
 
-export type IngestRequest = { learning_goal: string; title?: string } & (
+export type IngestRequest = {
+  learning_goal: string;
+  title?: string;
+  learner_level?: LearnerLevel;
+  prior_knowledge?: string;
+} & (
   | { raw_text: string; sample_id?: never }
   | { sample_id: string; raw_text?: never }
 );

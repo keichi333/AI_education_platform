@@ -9,29 +9,30 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "dompurify": "^3",
+    "katex": "^0.16",
+    "lucide-react": "latest",
     "next": "^16",
     "react": "^19",
     "react-dom": "^19",
-    "lucide-react": "latest",
-    "katex": "^0.16",
     "react-markdown": "^10",
-    "remark-math": "^6",
     "rehype-katex": "^7",
-    "dompurify": "^3"
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "tailwindcss": "^4",
-    "postcss": "^8",
-    "typescript": "^5.9",
+    "@testing-library/dom": "^10",
+    "@testing-library/react": "^16",
+    "@types/dompurify": "^3",
+    "@types/katex": "^0.16",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/dompurify": "^3",
-    "@types/katex": "^0.16",
-    "vitest": "^4",
-    "@testing-library/react": "^16",
-    "@testing-library/dom": "^10",
-    "jsdom": "^27"
+    "jsdom": "^27",
+    "postcss": "^8",
+    "tailwindcss": "^4",
+    "typescript": "^5.9",
+    "vitest": "^4"
   }
 }

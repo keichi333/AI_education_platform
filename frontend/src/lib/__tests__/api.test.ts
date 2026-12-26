@@ -20,7 +20,7 @@ it("leaves multipart boundaries to fetch and sends text or sample imports as JSO
   expect(init?.headers).toBeUndefined();
 
   for (const data of [{ raw_text: "text" }, { sample_id: "sample" }]) {
-    const payload = { ...data, learning_goal: "goal" };
+    const payload = { ...data, learning_goal: "goal", learner_level: "advanced", prior_knowledge: "background" } as const;
     await ingestCourse(payload);
     expect(fetchMock).toHaveBeenLastCalledWith(url, expect.objectContaining({
       method: "POST",

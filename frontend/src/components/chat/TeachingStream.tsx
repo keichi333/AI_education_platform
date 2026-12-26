@@ -1,0 +1,166 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, ChevronsRight } from "lucide-react";
+import type { PublicDecisionSummary, QuizCardPublic } from "../../types/tutor";
+import type { Controller, Studio } from "../../lib/useStudio";
+import { actions, context, difficulty, stages } from "../common/learning";
+import MarkdownMath from "../common/MarkdownMath";
+import QuizCard from "./QuizCard";
+
+const shortcuts = [
+  ["换个例子讲", "EXPLAIN_CONCEPT"], ["我来复述试试", "FEYNMAN_RETELL"], ["出题检验一下", "POP_QUIZ"],
+] as const;
+
+function Decision({ value: d }: { value: PublicDecisionSummary }) {
+  const source = { llm_planner: "模型规划", guardrail_fastpath: "教学护栏",
+    user_intent_fastpath: "学生意图", fallback: "安全降级" };
+  return <details className="decision">
+    <summary>本轮教学决策 · {actions[d.action]}</summary>
+    <p>决策来源 · {source[d.decision_source]}　引导强度 · {{low:"低",medium:"中",high:"高"}[d.scaffolding_level]}</p>
+    <p>目标难度 · {difficulty[d.target_difficulty]}</p>
+    <p>可选动作 · {d.allowed_actions.map(a => actions[a]).join("、")}</p>
+    <p>{d.rationale}</p>
+  </details>;
+}
+
+function Composer({ controller }: { controller: Controller }) {
+  const [text, setText] = useState("");
+  const { busy, send, data } = controller;
+  const pending = data?.session.interaction_state.startsWith("awaiting_");
+  function submit() {
+    if (busy || !text.trim()) return;
+    void send({ intent: "message", content: text.trim() });
+    setText("");
+  }
+  return <div className="composer">
+    {!pending && <div className="shortcuts">{shortcuts.map(([content, action_hint]) =>
+      <button key={action_hint} disabled={busy} onClick={() => send({intent:"message", content, action_hint})}>
+        {content}
+      </button>)}</div>}
+    <div className="editor">
+      <textarea rows={1} aria-label="发消息" placeholder={data?.session.interaction_state === "awaiting_quiz"
+        ? "对题意有疑问？在这里提问…" : "写下想法或问题…"}
+        value={text} onChange={e => setText(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            submit();
+          }
+        }} />
+      <button className="primary" disabled={busy || !text.trim()} aria-label="发送" onClick={submit}>
+        <ArrowUp size={18}/>
+      </button>
+    </div>
+  </div>;
+}
+
+export default function TeachingStream({ data, controller }: { data: Studio; controller: Controller }) {
+  const { send, select, busy, error, operation, sync, selection } = controller;
+  const { module, point, state } = context(data);
+  const { messages, active_quiz, course_completed, all_remaining_deferred } = data;
+  const stream = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const previousTop = useRef(0);
+  const last = messages.at(-1);
+  const cards = messages.flatMap(m => m.blocks.filter(b => b.type === "quiz_card"));
+  const standalone = active_quiz && data.session.interaction_state === "awaiting_quiz" &&
+    !cards.some(b => b.payload.quiz_id === active_quiz.quiz_id);
+  const canContinue = !course_completed && !all_remaining_deferred && !active_quiz &&
+    data.session.interaction_state === "idle";
+  const latestQuiz = cards.at(-1);
+  const continueInCard = latestQuiz?.payload.status === "graded" &&
+    latestQuiz.payload.kp_id === point?.id && last?.blocks.includes(latestQuiz);
+
+  useLayoutEffect(() => {
+    const el = stream.current!;
+    el.scrollTop = el.scrollHeight;
+    previousTop.current = el.scrollTop;
+    let frame = 0;
+    const follow = () => {
+      frame = 0;
+      if (!following.current) return;
+      const distance = el.scrollHeight - el.clientHeight - el.scrollTop;
+      if (distance <= 1) return;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        el.scrollTop += Math.ceil(distance * .32);
+        frame = requestAnimationFrame(follow);
+      }
+    };
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { if (!frame) follow(); });
+    observer.observe(paper.current!);
+    observer.observe(el);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, []);
+
+  useEffect(() => {
+    if (["turn", "grade", "hint"].includes(operation ?? "") && stream.current) {
+      following.current = true;
+      stream.current.scrollTop = stream.current.scrollHeight;
+    }
+  }, [operation]);
+
+  useLayoutEffect(() => {
+    if (!selection) return;
+    const el = stream.current!;
+    const target = Array.from(el.querySelectorAll<HTMLElement>("article[data-kp]"))
+      .findLast(node => node.dataset.kp === selection.id);
+    following.current = !target;
+    el.scrollTop = target ? target.offsetTop : el.scrollHeight;
+    previousTop.current = el.scrollTop;
+  }, [selection]);
+
+  return <div className="lesson">
+    {point && state && <div className="context">
+      <div className="min-w-0"><small>{module?.name}</small><h2>{point.name}</h2></div>
+      <span>{stages[state.learning_stage]}</span>
+      {!course_completed && !state.deferred && state.annotation !== "mastered" &&
+        <button className="link" disabled={busy || !!active_quiz} onClick={() => select(point.id,"defer")}>
+          暂缓跳过 <ChevronsRight size={15}/>
+        </button>}
+    </div>}
+    <div ref={stream} className="reading" onScroll={e => {
+      const el = e.currentTarget;
+      if (el.scrollTop < previousTop.current) following.current = false;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) following.current = true;
+      previousTop.current = el.scrollTop;
+    }}>
+      <div ref={paper}>
+        {messages.map(m => <article key={m.id} data-kp={m.kp_id} data-message-id={m.id}
+          className={m.role === "user" ? "student" : "teacher"}>
+          {m.decision && <Decision value={m.decision}/>}
+          {m.content_md && <MarkdownMath content={m.content_md} isStreaming={m.status === "streaming"}
+            messageId={m.id} blockId="body" />}
+          {m.blocks.map(b => {
+            if (b.type !== "quiz_card" || b.schema_version !== 1) return null;
+            const quiz = active_quiz && b.payload.quiz_id === active_quiz.quiz_id
+              ? active_quiz : b.payload as unknown as QuizCardPublic;
+            return <QuizCard key={b.block_id} quiz={quiz} blockId={b.block_id} messageId={m.id}
+              controller={controller} canContinue={!!(canContinue && continueInCard && b === latestQuiz)}/>;
+          })}
+          {["aborted","failed"].includes(m.status) && <small>本轮未完成</small>}
+        </article>)}
+        {standalone && <QuizCard key={active_quiz.quiz_id} quiz={active_quiz} blockId={active_quiz.quiz_id}
+          messageId={active_quiz.message_id ?? active_quiz.quiz_id} controller={controller} canContinue={false}/>}
+        {busy && !error && operation !== "select" && <div className="loading-line" role="progressbar" aria-label="处理中" />}
+        {course_completed ? <section className="outcome">
+          <h2>课程已完成</h2><p>已掌握全部 {data.kp_states.length} 个知识点。选择路径中的任一节点即可回顾。</p>
+        </section> : all_remaining_deferred ? <section className="outcome">
+          当前剩余知识点均已暂缓，点击左侧任一暂缓节点即可恢复学习。
+        </section> : canContinue && !continueInCard && !busy &&
+          <button className="link" onClick={() => send({intent: messages.length ? "continue" : "start"})}>
+            {messages.length ? "继续下一步教学" : "开始学习"}
+          </button>}
+      </div>
+    </div>
+    {error && <div className="spread notice" role="alert">{error}
+      <button className="link" disabled={!!operation} onClick={sync}>重新同步</button>
+    </div>}
+    {active_quiz && active_quiz.kp_id !== point?.id ?
+      <button className="link my-4" disabled={busy} onClick={() => select(active_quiz.kp_id, "focus")}>
+        返回未完成的互动
+      </button> : !all_remaining_deferred && <Composer controller={controller}/>}
+  </div>;
+}

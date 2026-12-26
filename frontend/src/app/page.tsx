@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChartNoAxesColumn, ListTree, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { StudioShell } from "../components/layout/StudioShell";
+import CourseIngestView from "../components/ingest/CourseIngestView";
+import MasteryPathSidebar from "../components/mastery-path/MasteryPathSidebar";
+import LearnerStatusPanel from "../components/status/LearnerStatusPanel";
+import TeachingStream from "../components/chat/TeachingStream";
+import type { IngestResponse } from "../types/tutor";
+import { useStudio } from "../lib/useStudio";
 import { getHealth } from "../lib/api";
 
 function Connection() {
@@ -34,47 +40,44 @@ function Connection() {
   );
 }
 
-function OpenBook() {
-  return (
-    <svg viewBox="0 0 300 160" width="268" aria-hidden="true" fill="none"
-      stroke="currentColor" className="mx-auto mb-6 max-w-full text-(--accent-primary)">
-      <path d="M32 128H268M150 18V151" strokeDasharray="2 5" opacity=".28" />
-      <circle cx="150" cy="84" r="66" strokeDasharray="2 4" opacity=".35" />
-      <circle cx="203" cy="45" r="4" fill="var(--status-covered)" stroke="none" />
-      {["", "translate(300 0) scale(-1 1)"].map(transform => (
-        <g key={transform} transform={transform} strokeLinejoin="round">
-          <path d="M150 136Q104 117 51 129L63 61Q119 53 150 78Z" fill="currentColor" />
-          {[0,1,2,3,4,5].map(i => (
-            <path key={i} d={`M150 132Q113 ${107-i*4} ${54+i*5} ${124-i*4}L${66+i*5} ${58-i*4}Q125 ${50-i*4} 150 78Z`}
-              fill="var(--bg-canvas)" strokeWidth=".85" />
-          ))}
-        </g>
-      ))}
-    </svg>
-  );
+type Route = { pathId: string; initial?: IngestResponse };
+
+function Workspace({ pathId, initial, home }: Route & { home: () => void }) {
+  const controller = useStudio(pathId, initial);
+  const { data, select, busy, error, sync } = controller;
+  if (!data) return <main className="ingest text-center" role="status">
+    {error ? <><p role="alert">{error}</p><button className="link" onClick={sync}>重新同步</button></> : "正在恢复学习记录…"}
+    <button className="link mx-4" onClick={home}>返回课程</button>
+  </main>;
+  return <StudioShell
+    connection={<div className="flex items-center gap-4">
+      <button className="link" onClick={home}>切换课程</button>
+      <div className="hidden sm:block"><Connection /></div>
+    </div>}
+    path={<MasteryPathSidebar {...{data, select, busy, home}} />}
+    status={<LearnerStatusPanel {...{data, select, busy}} />}>
+    <TeachingStream data={data} controller={controller} />
+  </StudioShell>;
 }
 
 export default function Page() {
-  return (
-    <StudioShell
-      connection={<Connection />}
-      path={<>
-        <h2><ListTree size={18} />学习路径</h2>
-        <p className="rail-note">尚未选择课程</p>
-      </>}
-      status={<>
-        <h2><ChartNoAxesColumn size={18} />学习状态</h2>
-        <div className="rail-note">
-          <div className="flex justify-between">掌握进度<span className="font-mono">—</span></div>
-          <div className="my-4 h-1 rounded-full bg-(--border-hairline)" />
-          暂无练习记录
-        </div>
-      </>}>
-      <section className="py-[max(48px,20dvh)] text-center">
-        <OpenBook />
-        <h2 className="text-2xl text-(--accent-primary)">从一份教材开始</h2>
-        <p className="mt-3 text-sm text-(--ink-secondary)">导入教材后，这里将展示与你的学习目标相关的讲解与练习。</p>
-      </section>
-    </StudioShell>
-  );
+  const [route, setRoute] = useState<Route | null>();
+  useEffect(() => {
+    function read() {
+      const pathId = new URLSearchParams(location.search).get("path");
+      setRoute(pathId ? { pathId } : null);
+    }
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+
+  function navigate(pathId?: string, initial?: IngestResponse) {
+    history.pushState(null, "", pathId ? `?path=${encodeURIComponent(pathId)}` : location.pathname);
+    setRoute(pathId ? { pathId, initial } : null);
+  }
+
+  if (route === undefined) return null;
+  return route ? <Workspace key={route.pathId} {...route} home={() => navigate()} />
+    : <CourseIngestView onOpen={navigate} connection={<Connection />} />;
 }

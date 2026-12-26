@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, PanelLeft, PanelRight, X } from "lucide-react";
 
 type ShellProps = {
@@ -31,7 +31,7 @@ function Panel({ side, children }: { side: "left" | "right"; children: ReactNode
       </button>
       <dialog ref={dialog} className={`drawer ${side}`} aria-label={title}
         onClick={event => {
-          if (event.target === event.currentTarget) dialog.current?.close();
+          if (event.target === event.currentTarget || (event.target as Element).closest("nav button, .status-panel button")) dialog.current?.close();
         }}>
         <div className="min-h-full p-6">
           <button className="icon-button float-right -mt-2" aria-label={`关闭${title}`}
@@ -45,21 +45,35 @@ function Panel({ side, children }: { side: "left" | "right"; children: ReactNode
   );
 }
 
+function useWide(width: number) {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const query = matchMedia(`(min-width: ${width}px)`);
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, [width]);
+  return wide;
+}
+
 export function StudioShell({ children, path, status, connection }: ShellProps) {
+  const showLeft = useWide(960);
+  const showRight = useWide(1440);
   return (
     <div className="studio">
       <header className="col-span-full flex items-center gap-3 border-b border-(--border-hairline) px-4 sm:px-7">
-        <Panel side="left">{path}</Panel>
+        {!showLeft && <Panel side="left">{path}</Panel>}
         <BookOpen size={25} strokeWidth={1.7} className="hidden text-(--accent-primary) sm:block" />
         <h1 className="text-base text-(--accent-primary)">学习工作台</h1>
         <div className="ml-auto">{connection}</div>
-        <Panel side="right">{status}</Panel>
+        {!showRight && <Panel side="right">{status}</Panel>}
       </header>
-      <aside aria-label="学习路径" className="rail left">{path}</aside>
-      <main className="min-w-0 overflow-y-auto px-5 sm:px-10">
-        <div className="mx-auto max-w-[740px] leading-[1.75]">{children}</div>
+      <aside aria-label="学习路径" className="rail left">{showLeft && path}</aside>
+      <main className="min-w-0 overflow-hidden">
+        <div className="mx-auto h-full max-w-[740px] leading-[1.75]">{children}</div>
       </main>
-      <aside aria-label="学习状态" className="rail right">{status}</aside>
+      <aside aria-label="学习状态" className="rail right">{showRight && status}</aside>
     </div>
   );
 }

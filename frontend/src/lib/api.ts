@@ -21,7 +21,7 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   let detail: unknown = text || `HTTP ${response.status}`;
   try {
     const body = JSON.parse(text);
-    detail = body?.detail ?? body?.message ?? body ?? detail;
+    detail = body?.detail?.error_message ?? body?.error_message ?? body?.detail ?? body?.message ?? body ?? detail;
   } catch {
     // Proxies may return a plain text error.
   }
