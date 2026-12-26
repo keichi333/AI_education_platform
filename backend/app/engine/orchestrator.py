@@ -11,11 +11,18 @@ from uuid import uuid4
 from openai import OpenAIError
 
 from app.domain.dag import find_unmastered_prerequisites
-from app.domain.models import DecisionSource, VisualMode
+from app.domain.models import (
+    AssessmentKind,
+    DecisionSource,
+    UserIntent,
+    Verdict,
+    VisualMode,
+)
 from app.domain.models import TeachingAction as A
 from app.domain.policy import review_constraints, select_next_kp
 from app.engine import executor, planner, prompts
 from app.engine.evaluator import Evaluator, _safe_hint
+from app.engine.feynman_diagram import generate_feynman_diff
 from app.engine.llm_client import LLMClient, StructuredOutputError
 from app.engine.visual_generator import generate_visual
 from app.memory.service import MemoryService
@@ -67,10 +74,35 @@ class _Meter:
         return self.client.stream_text(messages, options)
 
 
-async def _text(client, messages, turn):
+def _diagnosis_prefix(turn: Turn, messages) -> str:
+    """Keep the assessment separate from any new prompt awaiting an answer."""
+    grade = turn.retell_grade
+    if not grade:
+        return ""
+    diagnosis = (
+        grade.feedback_md.strip()
+        or {
+            Verdict.CORRECT: "这次复述准确说明了关键关系。",
+            Verdict.PARTIAL: "这次复述部分正确，请再核对遗漏的关键关系。",
+            Verdict.INCORRECT: "这次复述与教材有出入，请重新核对核心因果关系。",
+        }[grade.verdict]
+    )
+    if not messages:
+        # POP_QUIZ and terminal states have no streamed model text.
+        turn.text = (diagnosis + "\n\n" + turn.text).strip()
+        return ""
+    messages[0]["content"] += (
+        "\n复述诊断将由系统在正文前展示，请直接衔接下一步，不要重复诊断。"
+    )
+    return diagnosis + "\n\n"
+
+
+async def _text(client, messages, turn, prefix=""):
     if turn.text:
         yield turn.text
         return
+    if prefix:
+        yield prefix
     stream = executor.stream_action(client, messages)
     try:
         if turn.pending:
@@ -131,7 +163,14 @@ class TeachingOrchestrator:
         pending = turn.pending
         if pending and waiting_state(pending.assessment_kind) != "awaiting_quiz":
             evaluator = Evaluator(self.quiz_repo, client, owner_turn_id=turn.id)
-            await evaluator.evaluate_conversational_response(pending, content)
+            grade = await evaluator.evaluate_conversational_response(pending, content)
+            if (
+                pending.assessment_kind == AssessmentKind.FEYNMAN
+                and grade.user_intent == UserIntent.ANSWER
+                and grade.verdict
+                in (Verdict.CORRECT, Verdict.PARTIAL, Verdict.INCORRECT)
+            ):
+                turn.retell_grade = grade
             current = await self.quiz_repo.get_quiz(pending.quiz_id)
             turn.pending = current if current.status == "awaiting_input" else None
 
@@ -163,7 +202,7 @@ class TeachingOrchestrator:
         summary = {}
         if turn.pending:
             context = {"question": turn.pending.prompt_md, "student_message": content}
-        elif not turn.text:
+        elif not turn.text or turn.retell_grade:
             ctx = await self.memory.build_turn_context(
                 turn.session_id, turn.path_id, kp.id, turn.thread_id
             )
@@ -181,6 +220,11 @@ class TeachingOrchestrator:
             mode=turn.mode,
             user_message=content if turn.intent == "message" else "",
         )
+        if turn.retell_grade:
+            # The comparison is an assessment result, not a planner visual mode.
+            turn.decision = turn.decision.model_copy(
+                update={"visual_mode": VisualMode.NONE}
+            )
         turn.phase = "execute"
         if turn.text:
             return kp, None, None, context
@@ -276,9 +320,12 @@ class TeachingOrchestrator:
                         "token", {**ids, "seq": 1, "delta": turn.text}
                     )
             else:
-                if not quiz:
+                if not quiz or turn.retell_grade:
                     seq = flushed = last_ms = 0
-                    async with aclosing(_text(client, messages, turn)) as chunks:
+                    prefix = _diagnosis_prefix(turn, messages)
+                    async with aclosing(
+                        _text(client, messages, turn, prefix)
+                    ) as chunks:
                         async for delta in chunks:
                             seq += 1
                             if seq == 1:
@@ -297,36 +344,51 @@ class TeachingOrchestrator:
                             yield OrchestratorEvent(
                                 "token", {**ids, "seq": seq, "delta": delta}
                             )
-                    if not turn.text.strip():
+                    action_text = turn.text[len(prefix) :]
+                    if not action_text.strip():
                         raise ValueError("Empty teaching response")
-                    if thread_id == "main":
+                    if thread_id == "main" and not quiz:
                         quiz = executor.conversation_contract(
-                            turn.decision.action, kp, turn.text, turn.message_id
+                            turn.decision.action,
+                            kp,
+                            action_text,
+                            turn.message_id,
                         )
                 mode = turn.decision.visual_mode
-                if quiz is None and mode != VisualMode.NONE:
+                if turn.retell_grade or (quiz is None and mode != VisualMode.NONE):
+                    block_type = "feynman_diff" if turn.retell_grade else mode.value
                     turn.phase = "persist"
                     await turn_repo.checkpoint(self.db, turn)
                     turn.phase = "execute"
                     block_id = str(uuid4())
                     yield OrchestratorEvent(
                         "block_start",
-                        {**ids, "block_id": block_id, "block_type": mode.value},
+                        {**ids, "block_id": block_id, "block_type": block_type},
                     )
                     try:
-                        turn.visual = await generate_visual(
-                            client,
-                            mode,
-                            block_id,
-                            context,
-                            turn.text,
-                            content if intent == "message" else None,
-                        )
+                        if turn.retell_grade:
+                            turn.visual = await generate_feynman_diff(
+                                client,
+                                block_id,
+                                kp,
+                                context["source_chunks"],
+                                content,
+                                turn.retell_grade,
+                            )
+                        else:
+                            turn.visual = await generate_visual(
+                                client,
+                                mode,
+                                block_id,
+                                context,
+                                turn.text,
+                                content if intent == "message" else None,
+                            )
                     except (ValueError, OpenAIError, OSError, RuntimeError) as exc:
                         # The optional visual must never discard a completed explanation.
                         logger.warning(
                             "Visual %s omitted for turn %s (%s)",
-                            mode,
+                            block_type,
                             turn.id,
                             type(exc).__name__,
                         )

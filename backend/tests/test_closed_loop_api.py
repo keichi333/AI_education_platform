@@ -659,8 +659,20 @@ async def test_scenario_08_full_mastery_advance_next_to_course_completed():
         # Student answers Feynman retell correctly; then orchestrator plans POP_QUIZ on same turn.
         env.fake.json_outputs.extend(
             [
-                review_json(intent="answer", verdict="correct", feedback="因果阐述准确"),
+                review_json(
+                    intent="answer", verdict="correct", feedback="因果阐述准确"
+                ),
                 choice_quiz(),
+                {
+                    "title": "复述模型",
+                    "verdict": "correct",
+                    "summary": "因果阐述准确",
+                    "covered_points": ["因果"],
+                    "missing_points": [],
+                    "misconceptions": [],
+                    "learner_model_svg": '<svg viewBox="0 0 100 80"><text y="30">因果</text></svg>',
+                    "standard_model_svg": None,
+                },
             ]
         )
         _, kp1_quiz_events = await post_turn(
@@ -671,8 +683,24 @@ async def test_scenario_08_full_mastery_advance_next_to_course_completed():
             content="因为两边同步变化所以等式平衡不变。",
             action_hint="POP_QUIZ",
         )
-        assert kp1_quiz_events[2][0] == "quiz_card"
-        kp1_quiz_id = kp1_quiz_events[2][1]["quiz"]["quiz_id"]
+        assert [event for event, _ in kp1_quiz_events] == [
+            "turn_started",
+            "planning",
+            "token",
+            "block_start",
+            "content_block",
+            "quiz_card",
+            "state_update",
+            "done",
+        ]
+        assert kp1_quiz_events[4][1]["block"]["type"] == "feynman_diff"
+        kp1_quiz_id = kp1_quiz_events[5][1]["quiz"]["quiz_id"]
+        history = (await env.client.get(f"/api/v1/sessions/{sid}/messages")).json()
+        assert [b["type"] for b in history["messages"][-1]["blocks"]] == [
+            "feynman_diff",
+            "quiz_card",
+        ]
+        assert history["active_quiz"]["quiz_id"] == kp1_quiz_id
 
         kp1_submit = (
             await env.client.post(

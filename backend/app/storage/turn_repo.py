@@ -13,6 +13,7 @@ from app.domain.models import (
     ChatMessagePublic,
     ContentBlockEnvelope,
     EvidenceType,
+    GradeResult,
     KPStatePublic,
     LearnerProfile,
     Model,
@@ -159,6 +160,7 @@ class Turn:
     pending: QuizContract | None = None
     decision: PublicDecisionSummary | None = None
     visual: ContentBlockEnvelope | None = None
+    retell_grade: GradeResult | None = None
     text: str = ""
     first_token_ms: int | None = None
     call_count: int = 0
@@ -206,7 +208,7 @@ async def _replay(conn, turn, row):
     )
     turn.text = saved["content_md"]
     for block in json.loads(saved["blocks_json"]):
-        if block["type"] in ("step_svg", "interactive_widget"):
+        if block["type"] in ("step_svg", "interactive_widget", "feynman_diff"):
             turn.visual = ContentBlockEnvelope.model_validate(block)
             break
     if turn.thread_id != "main":

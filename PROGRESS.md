@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 2 后端推进中（M2-01A / M2-02A 已验收提交，后端 331 项全绿；下一张派发后端收官工单 M2-03A 费曼双图对照后端）`
+- **当前阶段**：`Phase 2 后端三连 100% 验收收官（352 项测试全绿 + 真实 DeepSeek Flash 四大生成链路 5/5 实测通过）；进入前端三连，下一张派发 M2-01B`
 - **最后更新**：`2026-12-25`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -46,8 +46,8 @@
 | `P2-SPEC` | Phase 2 增量架构 V2.0 定稿与 6 张原子工单签发 | Antigravity | [architecture-v2.md](docs/architecture-v2.md) | `[x]` | Phase 1 (`ca74e17`) |
 | `M2-01A` | 后端 1/3：迁移 002、规划器升级（策略矩阵 + `visual_mode`）与 `step_svg` / `interactive_widget` 动态生成 | Codex | [M2-01A](docs/tasks/M2-01A-backend-visuals-and-planner-upgrade.md) | `[x]` | `ca74e17` |
 | `M2-02A` | 后端 2/3：旁问分支无限嵌套隔离上下文、结案提炼 `BranchTakeaway` 回流与实验遥测 API | Codex | [M2-02A](docs/tasks/M2-02A-backend-branching-mergeback-and-telemetry.md) | `[x]` | `M2-01A` |
-| `M2-03A` | 后端 3/3：费曼偷看 `/peek` 防作弊、双图对照生成校验与质性闭环（Phase 2 后端收官） | Executor | [M2-03A](docs/tasks/M2-03A-backend-feynman-dual-diagram.md) | `[ ]` | `M2-02A`（**下一张派发**） |
-| `M2-01B` | 前端 1/3：`StepSvgViewer`（单 SVG 分步显隐）与 `SandboxWidgetViewer`（Websandbox + KaTeX + 遥测） | Executor | [M2-01B](docs/tasks/M2-01B-frontend-step-svg-and-websandbox.md) | `[ ]` | `M2-03A`（或 `M2-01A` 后） |
+| `M2-03A` | 后端 3/3：费曼偷看 `/peek` 防作弊、双图对照生成校验与质性闭环（Phase 2 后端收官） | Codex | [M2-03A](docs/tasks/M2-03A-backend-feynman-dual-diagram.md) | `[x]` | `M2-02A`（Phase 2 后端收官） |
+| `M2-01B` | 前端 1/3：`StepSvgViewer`（单 SVG 分步显隐）与 `SandboxWidgetViewer`（Websandbox + KaTeX + 遥测） | Executor | [M2-01B](docs/tasks/M2-01B-frontend-step-svg-and-websandbox.md) | `[ ]` | `M2-03A`（**下一张派发**） |
 | `M2-02B` | 前端 2/3：跨 HTML/KaTeX/SVG 复合划选锚定、右栏卡片⇄全页嵌套与原位高亮回归 | Executor | [M2-02B](docs/tasks/M2-02B-frontend-selection-branching-and-return.md) | `[ ]` | `M2-01B`, `M2-02A` |
 | `M2-03B` | 前端 3/3：费曼隐去原文回忆模式、双图对照视图与 Phase 2 真实浏览器端到端验收 | Executor | [M2-03B](docs/tasks/M2-03B-frontend-feynman-and-phase2-e2e.md) | `[ ]` | `M2-02B`, `M2-03A` |
 
@@ -108,3 +108,4 @@
 - **2026-12-26 (`P2-SPEC` Phase 2 设计定稿)**：定稿增量架构契约 `docs/architecture-v2.md`（数据库迁移 `002_phase2_branches.sql`、规划器策略矩阵与 `visual_mode` 路由、双层可视化安全规范、无限嵌套旁问与 `BranchTakeaway` 回流、费曼双图对照与 `/peek` 防作弊），签发 `M2-01A / M2-02A / M2-03A / M2-01B / M2-02B / M2-03B` 六张原子工单，零破坏兼容 Phase 1。
 - **2026-12-26 (`M2-01A` 验收通过)**：独立 Review 全部 13 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 316/316 通过（含新增 80 项）。迁移 `002_phase2_branches.sql`、`domain/visuals.py` 静态安全防线、`planner.py` 策略矩阵与 `route_visual()` 硬门控、`orchestrator.py` 两步视觉生成（`block_start`→`content_block`）及失败纯文本无损降级均一次达标。
 - **2026-12-26 (`M2-02A` 验收通过)**：独立 Review 全部 14 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 331/331 通过（含新增 15 项）。无限嵌套分支 CRUD 与锚点存在校验、严格按线程隔离且绝不干扰主线 `interaction_state`/`kp_states`、结案 `expected_count` 并发保护与 `BranchTakeaway` 原子回流误解库，以及 8KB/`FiniteFloat` 实验遥测不计分均一次达标。
+- **2026-12-26 (`M2-03A` 验收通过 — Phase 2 后端收官)**：独立 Review 全部 10 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 352/352 通过（含新增 21 项）。`mark_retell_peeked()` 串行防作弊、`feynman_diagram.py` 同 `viewBox` 双图校验、无损降级、`turn_repo._replay()` 与 `branch_repo` 均支持 `feynman_diff`。指挥官额外执行真实 `deepseek-flash` 离线库外实测，`step_svg`（4.85s）、`interactive_widget`（8.26s，含 `renderFormula` 与 `tutorBridge`）、`branch_summarizer`（0.86s）与 `feynman_diff`（`partial` 5.84s 双图 / `correct` 3.02s 单图）5/5 全部一次通过校验！

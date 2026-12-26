@@ -40,6 +40,11 @@ from app.storage.quiz_repo import (
 )
 
 
+class RetellPeek(Model):
+    quiz_id: str
+    assistance_used: Literal[True] = True
+
+
 class QuizHint(Model):
     quiz_id: str
     hint_text: str
@@ -152,6 +157,10 @@ class Evaluator:
         self.repo = repo
         self.client = llm_client
         self._hint_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+    async def peek_retell(self, quiz_id: str) -> RetellPeek:
+        await self.repo.mark_retell_peeked(quiz_id)
+        return RetellPeek(quiz_id=quiz_id)
 
     async def provide_quiz_hint(self, quiz_id: str) -> QuizHint:
         # Coalesce double clicks without holding a connection across the network.

@@ -3,7 +3,7 @@ from openai import OpenAIError
 from pydantic import field_validator
 
 from app.domain.models import Identifier, Model
-from app.engine.evaluator import QuizHint, QuizResult
+from app.engine.evaluator import QuizHint, QuizResult, RetellPeek
 from app.engine.llm_client import StructuredOutputError
 from app.storage.quiz_repo import QuizConflict
 
@@ -24,6 +24,11 @@ class QuizSubmissionRequest(Model):
         if not value.strip():
             raise ValueError("作答不能为空")
         return value
+
+
+@router.post("/{quiz_id}/peek")
+async def peek_retell(quiz_id: str, request: Request) -> RetellPeek:
+    return await request.app.state.evaluator.peek_retell(quiz_id)
 
 
 @router.post("/{quiz_id}/hint")

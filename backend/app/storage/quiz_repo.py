@@ -183,6 +183,32 @@ class QuizRepository:
         async with self.db.connection() as conn:
             return (await read_quiz(conn, quiz_id)).quiz
 
+    async def mark_retell_peeked(self, quiz_id: str) -> None:
+        # BEGIN IMMEDIATE serializes this check with claim_for_grading.
+        async with self.db.write() as conn:
+            item = await read_quiz(conn, quiz_id)
+            if (
+                item.quiz.status != "awaiting_input"
+                or item.quiz.assessment_kind != AssessmentKind.FEYNMAN
+            ):
+                raise QuizConflict("仅等待作答的费曼复述可以查看原讲解")
+            # A hint may already have set assistance_used. Deduplicate the actual event.
+            if await fetch_one(
+                conn,
+                """SELECT 1 FROM learning_evidence
+                WHERE assessment_id=? AND evidence_type='behavior_signal'
+                AND json_extract(payload_json,'$.event')='retell_peeked'""",
+                quiz_id,
+            ):
+                return
+            await conn.execute(
+                "UPDATE quiz_interactions SET assistance_used=1 WHERE id=?", (quiz_id,)
+            )
+            await insert_evidence(
+                conn,
+                item.evidence(EvidenceType.BEHAVIOR_SIGNAL, {"event": "retell_peeked"}),
+            )
+
     async def claim_for_grading(
         self, quiz_id: str, submit_request_id: str, *, owner_turn_id: str | None = None
     ) -> Interaction:

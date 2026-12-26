@@ -91,14 +91,15 @@ async def _has_block(
         """SELECT 1 FROM messages m,json_each(m.blocks_json) b
         WHERE m.session_id=? AND m.thread_id=? AND m.kp_id=? AND m.status='completed'
         AND m.role='assistant' AND (? IS NULL OR m.id=?) AND b.type='object'
-        AND json_extract(b.value,'$.block_id')=? AND json_extract(b.value,'$.type')=? LIMIT 1""",
+        AND json_extract(b.value,'$.block_id')=? AND json_extract(b.value,'$.type')
+        IN (SELECT value FROM json_each(?)) LIMIT 1""",
         session_id,
         thread_id,
         kp_id,
         message_id,
         message_id,
         block_id,
-        kind,
+        json.dumps(kind),
     )
 
 
@@ -190,7 +191,9 @@ class BranchRepository:
                     parent_thread_id,
                     kp_id,
                     anchor.block_id,
-                    "interactive_widget" if anchor_type == "widget" else "step_svg",
+                    "interactive_widget"
+                    if anchor_type == "widget"
+                    else ("step_svg", "feynman_diff"),
                     anchor.message_id,
                 )
             if not valid:
