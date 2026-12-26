@@ -11,7 +11,6 @@ export default function LearnerStatusPanel({ data, select, busy, children }: Pro
   const decisions = data.messages.flatMap(m => m.decision ? [m.decision] : []).slice(-4).reverse();
   const gaps = state?.active_misconceptions.filter(item => !item.resolved) ?? [];
   return <div className="status-panel">
-    <h2>学习状态</h2>
     <p className="mt-3">{levels[data.session.learner_level]}</p>
     {point && state && <>
       <section>

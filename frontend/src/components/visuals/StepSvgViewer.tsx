@@ -16,6 +16,15 @@ export default function StepSvgViewer({ payload, messageId, blockId }: Props) {
   const current = Math.min(step, count);
 
   useLayoutEffect(() => {
+    const el = picture.current;
+    function reveal(event: Event) {
+      if ((event.target as Element).closest(".st-off")) setExpanded(true);
+    }
+    el?.addEventListener("branch-return", reveal);
+    return () => el?.removeEventListener("branch-return", reveal);
+  }, [markup]);
+
+  useLayoutEffect(() => {
     picture.current?.querySelectorAll("[data-step],[data-say]").forEach(node => {
       const range = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(node.getAttribute("data-step") ?? "");
       const say = Number(node.getAttribute("data-say"));

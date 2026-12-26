@@ -108,6 +108,13 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 
+  useLayoutEffect(() => {
+    const el = stream.current!;
+    const stop = () => { following.current = false; };
+    el.addEventListener("branch-return", stop);
+    return () => el.removeEventListener("branch-return", stop);
+  }, []);
+
   useEffect(() => {
     if (["turn", "grade", "hint"].includes(operation ?? "") && stream.current) {
       following.current = true;
@@ -156,7 +163,8 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
               return <SandboxWidgetViewer key={b.block_id} messageId={m.id} blockId={b.block_id}
                 payload={b.payload as unknown as InteractiveWidgetPayload}
                 kpId={m.kp_id} sessionId={data.session.id} threadId={m.thread_id}
-                onOpenBranchFromWidget={onOpenBranchFromWidget}/>;
+                onOpenBranchFromWidget={m.role === "assistant" && m.status === "completed" && m.kp_id
+                  ? onOpenBranchFromWidget : undefined}/>;
             }
             if (b.type !== "quiz_card") return null;
             const quiz = active_quiz && b.payload.quiz_id === active_quiz.quiz_id

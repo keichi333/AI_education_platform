@@ -1,4 +1,5 @@
 import type {
+  BranchPublic, CreateBranchRequest, ResolveBranchResponse,
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
   QuizHint, QuizResult, QuizSubmission, Sample, SelectKpRequest,
   SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
@@ -59,6 +60,16 @@ export const requestQuizHint = (quizId: string) =>
 
 export const submitQuiz = (quizId: string, payload: QuizSubmission) =>
   request<QuizResult>(`/quizzes/${encodeURIComponent(quizId)}/submit`, post(payload));
+
+const branches = (sessionId: string) => `/sessions/${encodeURIComponent(sessionId)}/branches`;
+
+export const createBranch = (sessionId: string, payload: CreateBranchRequest) =>
+  request<BranchPublic>(branches(sessionId), post(payload));
+
+export const listBranches = (sessionId: string) => request<BranchPublic[]>(branches(sessionId));
+
+export const resolveBranch = (sessionId: string, branchId: string, action: "merge" | "close" = "merge") =>
+  request<ResolveBranchResponse>(`${branches(sessionId)}/${encodeURIComponent(branchId)}/resolve`, post({ action }));
 
 export async function sendWidgetTelemetry(sessionId: string, payload: WidgetTelemetry): Promise<void> {
   try {

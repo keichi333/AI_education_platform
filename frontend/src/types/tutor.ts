@@ -169,6 +169,20 @@ export interface BranchTakeaway {
   prereq_gap_kp_id: string | null;
 }
 
+export type CreateBranchRequest = {
+  parent_thread_id?: string;
+  kp_id: string;
+  title?: string;
+} & (
+  | { anchor_type: "text"; anchor: TextAnchor }
+  | { anchor_type: "widget"; anchor: WidgetAnchor }
+);
+
+export interface ResolveBranchResponse {
+  branch: BranchPublic;
+  kp_state: KPStatePublic | null;
+}
+
 export interface BranchPublic {
   id: string;
   session_id: string;

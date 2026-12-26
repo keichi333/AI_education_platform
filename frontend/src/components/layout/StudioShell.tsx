@@ -1,17 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, PanelLeft, PanelRight, X } from "lucide-react";
 
 type ShellProps = {
   children: ReactNode;
   path: ReactNode;
   status: ReactNode;
+  rightCommand?: { open: boolean };
   connection?: ReactNode;
 };
 
-function Panel({ side, children }: { side: "left" | "right"; children: ReactNode }) {
+function Panel({ side, children, command }: { command?: ShellProps["rightCommand"]; side: "left" | "right"; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const lastCommand = useRef(command);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (!el || !command || command === lastCommand.current) return;
+    lastCommand.current = command;
+    if (command.open && !el.open) el.showModal?.();
+    if (!command.open && el.open) el.close();
+  }, [command]);
+
   const left = side === "left";
   const title = left ? "学习路径" : "学习状态";
   const Icon = left ? PanelLeft : PanelRight;
@@ -57,7 +67,7 @@ function useWide(width: number) {
   return wide;
 }
 
-export function StudioShell({ children, path, status, connection }: ShellProps) {
+export function StudioShell({ children, path, status, connection, rightCommand }: ShellProps) {
   const showLeft = useWide(960);
   const showRight = useWide(1440);
   return (
@@ -67,7 +77,7 @@ export function StudioShell({ children, path, status, connection }: ShellProps) 
         <BookOpen size={25} strokeWidth={1.7} className="hidden text-(--accent-primary) sm:block" />
         <h1 className="text-base text-(--accent-primary)">学习工作台</h1>
         <div className="ml-auto">{connection}</div>
-        {!showRight && <Panel side="right">{status}</Panel>}
+        {!showRight && <Panel side="right" command={rightCommand}>{status}</Panel>}
       </header>
       <aside aria-label="学习路径" className="rail left">{showLeft && path}</aside>
       <main className="min-w-0 overflow-hidden">

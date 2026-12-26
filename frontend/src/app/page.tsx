@@ -6,6 +6,10 @@ import { StudioShell } from "../components/layout/StudioShell";
 import CourseIngestView from "../components/ingest/CourseIngestView";
 import MasteryPathSidebar from "../components/mastery-path/MasteryPathSidebar";
 import LearnerStatusPanel from "../components/status/LearnerStatusPanel";
+import BranchRailCard from "../components/branching/BranchRailCard";
+import BranchPageView from "../components/branching/BranchPageView";
+import SelectionPopover from "../components/branching/SelectionPopover";
+import { useBranches } from "../lib/useBranches";
 import TeachingStream from "../components/chat/TeachingStream";
 import type { IngestResponse } from "../types/tutor";
 import { useStudio } from "../lib/useStudio";
@@ -44,19 +48,30 @@ type Route = { pathId: string; initial?: IngestResponse };
 
 function Workspace({ pathId, initial, home }: Route & { home: () => void }) {
   const controller = useStudio(pathId, initial);
-  const { data, select, busy, error, sync } = controller;
+  const { data, busy, error, sync } = controller;
+  const model = useBranches(data?.session.id, controller.mergeBranchState);
+  const select: typeof controller.select = (id, action) => {
+    if (model.page) model.navigate("main");
+    return controller.select(id, action);
+  };
   if (!data) return <main className="ingest text-center" role="status">
     {error ? <><p role="alert">{error}</p><button className="link" onClick={sync}>重新同步</button></> : "正在恢复学习记录…"}
     <button className="link mx-4" onClick={home}>返回课程</button>
   </main>;
-  return <StudioShell
+  return <StudioShell rightCommand={model.drawer}
     connection={<div className="flex items-center gap-4">
       <button className="link" onClick={home}>切换课程</button>
       <div className="hidden sm:block"><Connection /></div>
     </div>}
     path={<MasteryPathSidebar {...{data, select, busy, home}} />}
-    status={<LearnerStatusPanel {...{data, select, busy}} />}>
-    <TeachingStream data={data} controller={controller} />
+    status={<BranchRailCard model={model}><LearnerStatusPanel {...{data, select, busy}} /></BranchRailCard>}>
+    <SelectionPopover model={model} messages={data.messages} threadId="main">
+      <TeachingStream data={data} controller={controller} onOpenBranchFromWidget={anchor => {
+        const kp = data.messages.find(m => m.id === anchor.message_id)?.kp_id;
+        if (kp) void model.create(anchor, kp);
+      }}/>
+    </SelectionPopover>
+    {model.page && <BranchPageView key={model.page.id} model={model}/>}
   </StudioShell>;
 }
 
