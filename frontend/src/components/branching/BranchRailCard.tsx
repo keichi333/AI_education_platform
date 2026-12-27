@@ -17,8 +17,15 @@ export function BranchConversation({ model, branch, compact }: {
   useLayoutEffect(() => {
     const el = reading.current!;
     const stop = () => { follow.current = false; };
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (follow.current) el.scrollTop = el.scrollHeight;
+    });
+    observer?.observe(el);
     el.addEventListener("branch-return", stop);
-    return () => el.removeEventListener("branch-return", stop);
+    return () => {
+      observer?.disconnect();
+      el.removeEventListener("branch-return", stop);
+    };
   }, []);
   useLayoutEffect(() => {
     const el = reading.current!;
@@ -32,7 +39,7 @@ export function BranchConversation({ model, branch, compact }: {
     }
   };
   return <section className={compact ? "branch-card" : "branch-full"} aria-label="旁问对话">
-    <header>
+    <header className={compact ? undefined : "reading-width"}>
       <div className="spread">
         <small>{labels[status]}</small>
         {compact && <button className="link" onClick={() => model.navigate(id)}><Expand size={14}/>展开全页</button>}
@@ -49,31 +56,35 @@ export function BranchConversation({ model, branch, compact }: {
       const el = e.currentTarget;
       follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 16;
     }}>
-      {t.messages.map(m => <article key={m.id} data-message-id={m.id}
-        className={m.role === "user" ? "student" : "teacher"}>
-        {m.content_md && <MarkdownMath content={m.content_md} messageId={m.id} blockId="body"
-          isStreaming={m.status === "streaming"}/>}
-        {m.blocks.map(b => b.type === "step_svg" && b.schema_version === 1 &&
-          <StepSvgViewer key={b.block_id} messageId={m.id} blockId={b.block_id}
-            payload={b.payload as unknown as StepSvgPayload}/>)}
-      </article>)}
-      {t.pending && <small>正在绘制分步图解…</small>}
-      {t.busy && <div className="loading-line" role="progressbar" aria-label="旁问处理中"/>}
+      <div className={compact ? undefined : "reading-width"}>
+        {t.messages.map(m => <article key={m.id} data-message-id={m.id}
+          className={m.role === "user" ? "student" : "teacher"}>
+          {m.content_md && <MarkdownMath content={m.content_md} messageId={m.id} blockId="body"
+            isStreaming={m.status === "streaming"}/>}
+          {m.blocks.map(b => b.type === "step_svg" && b.schema_version === 1 &&
+            <StepSvgViewer key={b.block_id} messageId={m.id} blockId={b.block_id}
+              payload={b.payload as unknown as StepSvgPayload}/>)}
+        </article>)}
+        {t.pending && <small>正在绘制分步图解…</small>}
+        {t.busy && <div className="loading-line" role="progressbar" aria-label="旁问处理中"/>}
+      </div>
     </div>
-    {t.error && <div role="alert" className="notice">{t.error}
+    {t.error && <div role="alert" className={compact ? "notice" : "notice reading-width"}>{t.error}
       {!t.loaded && <button className="link" onClick={() => model.retry(id)}>重新加载</button>}
     </div>}
-    {status === "open" && <div className="editor">
-      <textarea aria-label="旁问内容" rows={1} value={t.draft} placeholder="想追问什么？"
-        onChange={e => model.edit(id, e.target.value)}
-        onKeyDown={e => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-            e.preventDefault();
-            send();
-          }
-        }}/>
-      <button className="primary" aria-label="发送旁问" disabled={t.busy || !t.loaded || !t.draft.trim()}
-        onClick={send}><ArrowUp size={16}/></button>
+    {status === "open" && <div className={compact ? undefined : "reading-width"}>
+      <div className="editor">
+        <textarea aria-label="旁问内容" rows={1} value={t.draft} placeholder="想追问什么？"
+          onChange={e => model.edit(id, e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              e.preventDefault();
+              send();
+            }
+          }}/>
+        <button className="primary" aria-label="发送旁问" disabled={t.busy || !t.loaded || !t.draft.trim()}
+          onClick={send}><ArrowUp size={16}/></button>
+      </div>
     </div>}
   </section>;
 }

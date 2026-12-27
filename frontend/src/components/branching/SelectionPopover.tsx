@@ -31,8 +31,9 @@ export default function SelectionPopover({ model, messages, threadId, children }
         return;
       }
       const rect = document.getSelection()?.getRangeAt(0).getBoundingClientRect?.();
-      setInfo({ anchor, kp: m.kp_id, top: Math.max(6, (rect?.top ?? 50) - 44),
-        left: Math.max(64, Math.min(innerWidth - 64, (rect?.left ?? 0) + (rect?.width ?? 0) / 2)) });
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      setInfo({ anchor, kp: m.kp_id, top: Math.max(6, (rect?.top ?? 50) - 3 * rem),
+        left: Math.max(4 * rem, Math.min(innerWidth - 4 * rem, (rect?.left ?? 0) + (rect?.width ?? 0) / 2)) });
     }
     const dismiss = () => setInfo(undefined);
     document.addEventListener("selectionchange", capture);

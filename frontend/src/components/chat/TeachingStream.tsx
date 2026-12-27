@@ -35,7 +35,7 @@ function Composer({ controller }: { controller: Controller }) {
     void send({ intent: "message", content: text.trim() });
     setText("");
   }
-  return <div className="composer">
+  return <div className="composer reading-width">
     {!pending && <div className="shortcuts">{shortcuts.map(([content, action_hint]) =>
       <button key={action_hint} disabled={busy} onClick={() => send({intent:"message", content, action_hint})}>
         {content}
@@ -152,7 +152,7 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
   }, [selection]);
 
   return <div className="lesson">
-    {point && state && <div className="context">
+    {point && state && <div className="context reading-width">
       <div className="min-w-0"><small>{module?.name}</small><h2>{point.name}</h2></div>
       <span>{stages[state.learning_stage]}</span>
       {!course_completed && !state.deferred && state.annotation !== "mastered" &&
@@ -166,7 +166,7 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
       if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) following.current = true;
       previousTop.current = el.scrollTop;
     }}>
-      <div ref={paper}>
+      <div className="reading-width" ref={paper}>
         {messages.map((m, index) => <article key={m.id}
           hidden={!!recall && !recall.assistance_used && m.role === "assistant" && m.kp_id === recall.kp_id &&
             (promptIndex < 0 || index < promptIndex)} data-kp={m.kp_id} data-message-id={m.id}
@@ -218,11 +218,11 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
           </button>}
       </div>
     </div>
-    {error && <div className="spread notice" role="alert">{error}
+    {error && <div className="spread notice reading-width" role="alert">{error}
       <button className="link" disabled={!!operation} onClick={sync}>重新同步</button>
     </div>}
     {active_quiz && active_quiz.kp_id !== point?.id ?
-      <button className="link my-4" disabled={busy} onClick={() => select(active_quiz.kp_id, "focus")}>
+      <button className="link reading-width my-4" disabled={busy} onClick={() => select(active_quiz.kp_id, "focus")}>
         返回未完成的互动
       </button> : !all_remaining_deferred && <Composer controller={controller}/>}
   </div>;

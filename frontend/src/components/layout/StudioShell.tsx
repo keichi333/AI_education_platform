@@ -74,15 +74,13 @@ export function StudioShell({ children, path, status, connection, rightCommand }
     <div className="studio">
       <header className="col-span-full flex items-center gap-3 border-b border-(--border-hairline) px-4 sm:px-7">
         {!showLeft && <Panel side="left">{path}</Panel>}
-        <BookOpen size={25} strokeWidth={1.7} className="hidden text-(--accent-primary) sm:block" />
-        <h1 className="text-base text-(--accent-primary)">学习工作台</h1>
+        <BookOpen size="1.55rem" strokeWidth={1.7} className="hidden text-(--accent-primary) sm:block" />
+        <h1 className="text-(--accent-primary)">学习工作台</h1>
         <div className="ml-auto">{connection}</div>
         {!showRight && <Panel side="right" command={rightCommand}>{status}</Panel>}
       </header>
       <aside aria-label="学习路径" className="rail left">{showLeft && path}</aside>
-      <main className="min-w-0 overflow-hidden">
-        <div className="mx-auto h-full max-w-[740px] leading-[1.75]">{children}</div>
-      </main>
+      <main className="min-w-0 overflow-hidden leading-[1.75]">{children}</main>
       <aside aria-label="学习状态" className="rail right">{showRight && status}</aside>
     </div>
   );

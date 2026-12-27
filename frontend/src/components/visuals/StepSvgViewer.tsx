@@ -32,6 +32,23 @@ export default function StepSvgViewer({ payload, messageId, blockId }: Props) {
       node.classList.toggle("st-off", !expanded && (!!outside || current < say));
       node.classList.toggle("st-said", !expanded && say > 0 && current > say);
     });
+    // At full column width the space reserved for later steps can fill a laptop screen.
+    // Measure only painted steps, keeping the original scale, coordinates and text nodes.
+    const host = picture.current;
+    const svg = host?.querySelector("svg");
+    if (!host || !svg?.getBBox || expanded || !svg.querySelector(".st-off")) return;
+    const box = svg.viewBox.baseVal;
+    if (!box.height || !svg.getClientRects().length || svg.querySelector('[y$="%"],[height$="%"]')) return;
+    const original = box.height;
+    host.classList.add("measuring");
+    try {
+      const bounds = svg.getBBox();
+      const bottom = bounds.y + bounds.height - box.y + 24;
+      if (bounds.height > 0 && bottom > 0 && bottom < original) box.height = bottom;
+    } finally {
+      host.classList.remove("measuring");
+    }
+    return () => { box.height = original; };
   }, [markup, current, expanded]);
 
   if (!markup.__html || !count) return <p className="visual-note">图解暂时无法显示。</p>;

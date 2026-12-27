@@ -14,7 +14,7 @@ export default function BranchPageView({ model }: { model: Branches }) {
   }
   return <SelectionPopover model={model} messages={model.thread(page.id).messages} threadId={page.id}>
     <div className="lesson branch-page">
-      <div className="spread branch-header">
+      <div className="spread branch-header reading-width">
         <nav aria-label="旁问路径">
           <button onClick={() => navigate("main", path[0])}>主线</button>
           {path.map(b => <span key={b.id}>› <button title={b.title} disabled={b === page}

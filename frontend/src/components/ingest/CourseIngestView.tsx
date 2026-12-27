@@ -94,7 +94,7 @@ export default function CourseIngestView({ onOpen, connection }: Props) {
 
   return <>
     <header className="masthead">
-      <BookOpen size={24} /><h1>学习工作台</h1>
+      <BookOpen size="1.55rem" /><h1>学习工作台</h1>
       <div className="ml-auto">{connection}</div>
       {courses.length > 0 && <details className="library">
         <summary><History size={16}/>历史课程</summary>
@@ -121,7 +121,7 @@ export default function CourseIngestView({ onOpen, connection }: Props) {
               onDragOver={e => {e.preventDefault(); setDragging(true);}}
               onDragLeave={() => setDragging(false)}
               onDrop={e => {e.preventDefault(); setDragging(false); choose(e.dataTransfer.files[0]);}}>
-              {file ? <FileText /> : <UploadCloud />}
+              {file ? <FileText size="1.8rem" /> : <UploadCloud size="1.8rem" />}
               <span>{file?.name || "拖入教材，或点击选择文件"}</span>
               <small>{file ? "点击更换文件" : "Markdown · TXT · PDF"}</small>
             </button>}
