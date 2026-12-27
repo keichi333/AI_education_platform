@@ -358,6 +358,78 @@ class ReviewQueueResponse(Model):
     items: list[ReviewTaskPublic]
 
 
+class AnalyticsSummaryPublic(Model):
+    total_turns: Count
+    completed_turns: Count
+    total_llm_calls: Count
+    total_retries: Count
+    median_first_token_ms: Count | None
+    median_duration_ms: Count | None
+    independent_attempts: Count
+    independent_successes: Count
+    independent_success_rate: Probability
+    assisted_attempts: Count
+    branch_count: Count
+    resolved_branch_count: Count
+    remediation_push_count: Count
+    remediation_pop_count: Count
+    due_review_count: Count
+
+
+class AnalyticsDistributionsPublic(Model):
+    decision_sources: dict[str, Count]
+    actions: dict[str, Count]
+    student_intents: dict[str, Count]
+    visual_modes: dict[str, Count]
+
+
+class TurnAuditPublic(Model):
+    seq: int = Field(ge=1)
+    turn_id: Identifier
+    thread_id: Identifier
+    kp_id: Identifier | None
+    kp_name: str | None
+    intent: Literal["start", "continue", "message"]
+    action: TeachingAction | None
+    decision_source: DecisionSource | None
+    student_intent: StudentTurnIntent | Literal["unknown"]
+    visual_mode: VisualMode | None
+    target_difficulty: DifficultyLevel | None
+    scaffolding_level: ScaffoldingLevel | None
+    first_token_ms: Count | None
+    total_duration_ms: Count | None
+    llm_call_count: Count
+    retry_count: Count
+    status: Literal["running", "completed", "failed", "aborted"]
+    created_at: str
+
+
+class KPSnapshotAnalyticsPublic(Model):
+    kp_id: Identifier
+    name: str
+    type: KnowledgeType
+    learning_stage: LearningStage
+    mastery_score: Probability
+    qualitative_verified: bool
+    independent_attempts: Count
+    assisted_attempts: Count
+    active_misconception_count: Count
+    retrievability: Probability | None
+    is_due: bool
+
+
+class SessionAnalyticsPublic(Model):
+    session_id: Identifier
+    path_id: Identifier
+    course_title: str
+    learner_level: LearnerLevel
+    path_progress_pct: float = Field(ge=0, le=100)
+    summary: AnalyticsSummaryPublic
+    distributions: AnalyticsDistributionsPublic
+    turn_timeline: list[TurnAuditPublic]
+    kp_snapshots: list[KPSnapshotAnalyticsPublic]
+
+
 class KPStatePublic(_StateFields):
     annotation: PathNodeAnnotation
     retention: RetentionPublic | None = None

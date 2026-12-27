@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 3 后端三连收官冲刺（M3-01A 前置补学栈与 M3-02A SRS 间隔复习调度器均已验收提交，后端 459 项全绿；下一张派发 Phase 3 后端收官工单 M3-03A 决策可观测与科研日志安全导出）`
+- **当前阶段**：`Phase 3 后端三连正式收官！（M3-01A / M3-02A / M3-03A 全部验收提交，后端 471 项测试全绿；现转入 Phase 3 前端三连，下一张派发 M3-01B 补学栈面包屑与旁问一键补前置）`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -59,8 +59,8 @@
 | `P3-SPEC` | Phase 3 增量架构 V3.0 定稿与全部 6 张原子工单签发 | Antigravity | [architecture-v3.md](docs/architecture-v3.md) | `[x]` 已定稿 |
 | `M3-01A` | 后端 1/3：迁移 003、DAG 自动前置回溯补学栈、达标回弹与 `/remediation` API | Codex | [M3-01A](docs/tasks/M3-01A-backend-remediation-stack.md) | `[x]` |
 | `M3-02A` | 后端 2/3：SRS 间隔复习调度器、`retention_json` 联动与 `/review-queue` API | Codex | [M3-02A](docs/tasks/M3-02A-backend-srs-scheduler.md) | `[x]` |
-| `M3-03A` | 后端 3/3：`/analytics` 决策聚合统计与 `/export?format=json\|csv` 安全导出 | Executor | [M3-03A](docs/tasks/M3-03A-backend-analytics-and-export.md) | `[ ]` **下一张派发（后端收官）** |
-| `M3-01B` | 前端 1/3：补学栈面包屑、旁问一键「去补前置」与路径栏补学状态 | Executor | [M3-01B](docs/tasks/M3-01B-frontend-remediation-stack.md) | `[ ]` 依赖 `M3-03A` |
+| `M3-03A` | 后端 3/3：`/analytics` 决策聚合统计与 `/export?format=json\|csv` 安全导出 | Codex | [M3-03A](docs/tasks/M3-03A-backend-analytics-and-export.md) | `[x]`（Phase 3 后端收官） |
+| `M3-01B` | 前端 1/3：补学栈面包屑、旁问一键「去补前置」与路径栏补学状态 | Executor | [M3-01B](docs/tasks/M3-01B-frontend-remediation-stack.md) | `[ ]` **下一张派发** |
 | `M3-02B` | 前端 2/3：路径栏到期复习提醒、复习队列与状态栏记忆保持率 | Executor | [M3-02B](docs/tasks/M3-02B-frontend-srs-review-queue.md) | `[ ]` 依赖 `M3-01B` |
 | `M3-03B` | 前端 3/3：「教学观测」可视化面板、一键导出与 Phase 3 全栈验收 | Executor | [M3-03B](docs/tasks/M3-03B-frontend-observability-and-phase3-e2e.md) | `[ ]` 依赖 `M3-02B`（Phase 3 收官） |
 
@@ -122,3 +122,4 @@
 - **2026-12-27 (`P3-01` 后端有界自主权与零正则语义规划验收通过)**：独立 Review 全部 10 个后端新增/修改文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**422/422 通过**，含 `test_bounded_agency.py` 新增 70 项）。彻底删除 `planner.py` 全部自然语言正则，落地 9 类 `StudentTurnIntent` + `decline_visual` 单次联合语义规划与确定性 `align_plan()` 护栏裁决，`_DecisionFields` 严守前端 DTO 零破坏兼容，`redirect` 与 `SEEK_ANSWER` 裁剪上下文防泄底且对 `kp_states` 零副作用，`EXPLAIN_CONCEPT` / `FEYNMAN_RETELL` 提示词彻底净化动作边界。真实 `deepseek-flash` + Chrome 联调实测：首轮讲解无偷跑小练习、长句“请做一个可以调参的单个神经元交互实验，让我拖动权重和偏置看输出变化”直出零同源交互实验、跑题“聊电影”1 句温和桥接拉回且学习状态零变化。
 - **2026-12-27 (`M3-01A` 验收通过 — Phase 3 后端 1/3)**：独立 Review 全部 16 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**442/442 通过**，含 `test_remediation_stack.py` 新增 20 项）。迁移 `003_phase3_remediation_and_srs.sql` 无损升级、纯函数 `domain/remediation.py` 严格守住深度上限 5/防环/多跳祖先校验、`remediation_repo.py` 复用轮次短事务实现自动压栈与达标自动回弹（含提交前二次 `ready_to_return` 校验与 `mastery_paths.current_kp_id` 主线保护）、已掌握前置回溯需自 `pushed_at` 后独立正确评测方可回归、`/remediation/push|pop` 404/409/422 冲突隔离全部一次达标。
 - **2026-12-27 (`M3-02A` 验收通过 — Phase 3 后端 2/3)**：独立 Review 全部 10 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**459/459 通过**，含 `test_srs_scheduler.py` 新增 17 项）。零新表复用 `kp_states.retention_json`，纯函数 `domain/scheduler.py` 完整落地分类型先验、指数遗忘、同会话 `<0.25` 天防刷稳定性守卫、遗忘风险队列排序与无假证据 `desired_retention` 重算；`evaluator.py` 与 `policy.py` 在发题时冻结 `is_retention_review` 实现“到期复习错题记失误但绝不抹除 `mastered`”及结课后仍可复习，且受助与 `ungraded` 零污染 SRS、重放轮次复用 `completed_at` 保持时钟幂等。
+- **2026-12-27 (`M3-03A` 验收通过 — Phase 3 后端正式收官 3/3)**：独立 Review 全部 5 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**471/471 通过**，含 `test_analytics_and_export.py` 新增 12 项）。`analytics_repo.py` 单次短读快照实现零新表全维度聚合，采用白名单证据投影、凭证正则脱敏、含前导空白与 BOM 的 CSV 公式注入防护、`utf-8-sig` BOM 及 `Cache-Control: no-store` / `X-Content-Type-Options: nosniff`，并在 `main.py` CORS 暴露 `Content-Disposition` 便于前端跨源下载，严守零答案/量规/教材原文泄露。Phase 3 后端三连全部收官！

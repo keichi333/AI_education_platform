@@ -4,8 +4,8 @@ from contextlib import suppress
 from typing import Literal
 
 import anyio
-from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import Response, StreamingResponse
 from pydantic import model_validator
 
 from app.domain.models import (
@@ -13,9 +13,11 @@ from app.domain.models import (
     Model,
     RemediationReason,
     SelectKpResponse,
+    SessionAnalyticsPublic,
     TeachingAction,
 )
 from app.engine.orchestrator import OrchestratorEvent
+from app.storage.analytics_repo import AnalyticsRepository
 from app.storage.remediation_repo import RemediationRepository
 from app.storage.turn_repo import SessionMessagesSnapshot, load_session_messages
 
@@ -101,6 +103,33 @@ class _SSEStreamingResponse(StreamingResponse):
             aclose = getattr(self.body_iterator, "aclose", None)
             if aclose is not None:
                 await _await_cleanup(aclose())
+
+
+@router.get("/{session_id}/analytics")
+async def get_session_analytics(
+    session_id: str, request: Request
+) -> SessionAnalyticsPublic:
+    repo = AnalyticsRepository(request.app.state.course_repo.db)
+    return await repo.load_session_analytics(session_id)
+
+
+@router.get("/{session_id}/export", response_class=Response)
+async def export_session(
+    session_id: str,
+    request: Request,
+    fmt: Literal["json", "csv"] = Query(default="json", alias="format"),
+) -> Response:
+    repo = AnalyticsRepository(request.app.state.course_repo.db)
+    content, media_type, filename = await repo.build_session_export(session_id, fmt)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/{session_id}/messages")

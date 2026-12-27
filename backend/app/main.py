@@ -162,6 +162,7 @@ def create_app(
         allow_origins=[s.strip() for s in config.cors_origins.split(",") if s.strip()],
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        expose_headers=["Content-Disposition"],
     )
 
     @app.get("/api/v1/health")
