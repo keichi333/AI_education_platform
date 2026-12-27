@@ -170,6 +170,7 @@ class Turn:
     override_guidance: str | None = None
     next_id: str | None = None
     remediation_target: str | None = None
+    is_retention_review: bool = False
     compact: bool = False
 
     def elapsed(self):
@@ -187,9 +188,11 @@ async def _pending(conn, turn):
     return (await read_quiz(conn, row["id"])).quiz if row else None
 
 
-async def _state(conn, turn):
+async def _state(conn, turn, completed_at):
     data = await load_path(conn, turn.path_id, turn.session_id)
-    result = data.selection().model_dump(mode="json", exclude={"session", "path_id"})
+    # The same completed turn must replay the same retention clock.
+    at = datetime.fromisoformat(completed_at) if completed_at else None
+    result = data.selection(at).model_dump(mode="json", exclude={"session", "path_id"})
     return {
         "turn_id": turn.id,
         "session_interaction_state": data.session.interaction_state,
@@ -221,7 +224,7 @@ async def _replay(conn, turn, row):
         conn, "SELECT id FROM quiz_interactions WHERE turn_id=?", turn.id
     )
     quiz = (await read_quiz(conn, card["id"])).quiz if card else None
-    return quiz, await _state(conn, turn)
+    return quiz, await _state(conn, turn, row["completed_at"])
 
 
 async def begin(db: Database, turn: Turn, content: str | None):
@@ -366,7 +369,7 @@ async def checkpoint(db: Database, turn: Turn):
         )
 
 
-async def _finish(conn, turn, status, blocks="[]"):
+async def _finish(conn, turn, status, blocks="[]") -> str | None:
     stamp = now()
     decision = turn.decision
     summary = decision.model_dump_json() if decision else None
@@ -389,13 +392,13 @@ async def _finish(conn, turn, status, blocks="[]"):
         ),
     )
     if not update.rowcount:
-        return False
+        return None
     await conn.execute(
         """UPDATE messages SET status=?,content_md=?,blocks_json=?,decision_json=?,updated_at=?
         WHERE id=?""",
         (status, turn.text, blocks, summary, stamp, turn.message_id),
     )
-    return True
+    return stamp
 
 
 async def interrupt(db: Database, turn: Turn, status: str):
@@ -437,6 +440,8 @@ async def _record_action(conn, turn, data):
                 "action": action,
                 "mode": turn.mode,
                 "student_intent": turn.student_intent,
+                "is_retention_review": turn.is_retention_review
+                and action in (A.POP_QUIZ, A.FEYNMAN_RETELL),
                 "decision_source": turn.decision.decision_source,
             },
         ),
@@ -518,9 +523,10 @@ async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
                     payload=quiz.to_public().model_dump(mode="json"),
                 )
                 blocks.append(block.model_dump(mode="json"))
-        if not await _finish(
+        completed_at = await _finish(
             conn, turn, "completed", json.dumps(blocks, ensure_ascii=False)
-        ):
+        )
+        if not completed_at:
             raise TurnConflict("轮次已结束")
         await _record_action(conn, turn, data)
         stack = data.session.remediation_stack
@@ -557,4 +563,4 @@ async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
             else ("completed" if data.selection().course_completed else "idle")
         )
         await set_session_state(conn, turn.session_id, state)
-        return await _state(conn, turn)
+        return await _state(conn, turn, completed_at)

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from .dag import (
     Modules,
     States,
@@ -17,6 +19,7 @@ from .models import (
     SessionInteractionState,
 )
 from .models import TeachingAction as Action
+from .scheduler import project_retention_public
 
 
 def select_next_kp(
@@ -85,6 +88,7 @@ def compute_policy_constraints(
     teaching_strategy: str = "teach_first",
     remediation_frame: RemediationFrame | None = None,
     remediation_ready_to_return: bool = False,
+    now: datetime | None = None,
 ) -> PolicyConstraints:
     """Evaluate priority rules before any planner, including deterministic fast paths."""
     if interaction_state != SessionInteractionState.IDLE:
@@ -129,6 +133,27 @@ def compute_policy_constraints(
             )
     states = {**kp_states, kp.id: state}
     _, completed, deferred = compute_course_progress(modules, states)
+    if mastered and state.retention:
+        retention = project_retention_public(
+            state.retention, state, now or datetime.now(UTC)
+        )
+        if retention and retention.is_due:
+            actions = [Action.POP_QUIZ, Action.EXPLAIN_CONCEPT]
+            if not completed and not deferred:
+                actions.append(Action.ADVANCE_NEXT)
+            if kp.type in (KnowledgeType.CONCEPT, KnowledgeType.DESIGN):
+                actions.append(Action.FEYNMAN_RETELL)
+            return PolicyConstraints(
+                allowed_actions=actions,
+                recommended_action=Action.POP_QUIZ,
+                is_retention_review=True,
+                mandatory_guidance=[
+                    "这个知识点已经掌握，现已到期，优先用一次简短独立检验巩固记忆。"
+                ],
+                assessment_kind=AssessmentKind.RECALL
+                if kp.type == KnowledgeType.MEMORY
+                else AssessmentKind.APPLICATION,
+            )
     if completed:
         return PolicyConstraints(
             allowed_actions=[Action.ADVANCE_NEXT],

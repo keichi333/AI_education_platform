@@ -15,6 +15,7 @@ from pydantic import Field
 from app.domain.grading import deterministic_grade
 from app.domain.mastery import apply_evaluation_update
 from app.domain.models import (
+    AssessmentKind,
     ErrorType,
     EvidenceType,
     GradeResult,
@@ -23,9 +24,11 @@ from app.domain.models import (
     Model,
     QuizCardPublic,
     QuizContract,
+    RetentionState,
     UserIntent,
     Verdict,
 )
+from app.domain.scheduler import schedule_review
 from app.engine.llm_client import LLMCallOptions, LLMClient, StructuredOutputError
 from app.storage.course_repo import load_path
 from app.storage.database import fetch_one
@@ -348,7 +351,7 @@ class Evaluator:
             if conversation:
                 return grade
 
-            selection = data.selection()
+            selection = data.selection(datetime.fromisoformat(now))
             state = next(k for k in selection.kp_states if k.kp_id == quiz.kp_id)
             card = (await read_quiz(conn, quiz.quiz_id)).quiz.to_public()
             result = QuizResult(
@@ -405,7 +408,31 @@ class Evaluator:
 async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: str):
     quiz = item.quiz
     independent = not quiz.assistance_used
-    scoring = independent and quiz.assessment_kind in SCORING_KINDS
+    # A due review tests retention of an already mastered KP. Freeze its purpose
+    # at issuance so changing the retention target mid-quiz cannot change scoring.
+    retention_only = False
+    old = data.states[quiz.kp_id]
+    if (
+        independent
+        and item.turn_id
+        and old.retention
+        and quiz.assessment_kind in SCORING_KINDS
+    ):
+        retention_only = (
+            await fetch_one(
+                conn,
+                """SELECT 1 FROM learning_evidence
+            WHERE path_id=? AND kp_id=? AND turn_id=? AND evidence_type='intervention_log'
+            AND json_extract(payload_json,'$.is_retention_review')=1 LIMIT 1""",
+                item.path_id,
+                quiz.kp_id,
+                item.turn_id,
+            )
+            is not None
+        )
+    scoring = (
+        independent and quiz.assessment_kind in SCORING_KINDS and not retention_only
+    )
     await insert_evidence(
         conn,
         item.evidence(
@@ -423,7 +450,6 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
     kp = next(
         k for m in data.path.modules for k in m.knowledge_points if k.id == quiz.kp_id
     )
-    old = data.states[kp.id]
     misconception = None
     if grade.misconception_tag and grade.verdict in (
         Verdict.INCORRECT,
@@ -444,13 +470,38 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
         grade.verdict,
         independent,
         misconception,
+        retention_only=retention_only,
     )
+    retention_json = None
+    if (
+        independent
+        and grade.verdict != Verdict.UNGRADED
+        and (
+            quiz.assessment_kind in SCORING_KINDS
+            or quiz.assessment_kind == AssessmentKind.FEYNMAN
+        )
+    ):
+        previous = (
+            RetentionState.model_validate(old.retention)
+            if "stability_days" in old.retention
+            else None
+        )
+        scheduled = schedule_review(
+            previous,
+            kp.type,
+            grade.verdict,
+            now=datetime.fromisoformat(now),
+            desired_retention=data.desired_retention,
+        )
+        state.retention = scheduled.model_dump()
+        retention_json = scheduled.model_dump_json()
     fields = state.model_dump(
         mode="json", exclude={"retention", "active_misconceptions"}
     )
     fields.update(
         path_id=item.path_id,
         previous_version=old.state_version,
+        retention_json=retention_json,
         updated_at=now,
         misconceptions=json.dumps(
             [m.model_dump() for m in state.active_misconceptions], ensure_ascii=False
@@ -462,6 +513,7 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
         independent_successes=:independent_successes,independent_application_successes=:independent_application_successes,
         assisted_attempts=:assisted_attempts,consecutive_failures=:consecutive_failures,
         consecutive_explains=:consecutive_explains,rescue_explain_used=:rescue_explain_used,
+        retention_json=COALESCE(:retention_json,retention_json),
         active_misconceptions_json=:misconceptions,state_version=:state_version,updated_at=:updated_at
         WHERE path_id=:path_id AND kp_id=:kp_id AND state_version=:previous_version""",
         fields,

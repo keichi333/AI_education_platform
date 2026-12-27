@@ -2,7 +2,13 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.domain.models import Identifier, Model, SelectKpResponse
+from app.domain.models import (
+    DesiredRetention,
+    Identifier,
+    Model,
+    ReviewQueueResponse,
+    SelectKpResponse,
+)
 from app.storage.course_repo import MissingPath, PathSnapshot, SelectionConflict
 
 router = APIRouter(prefix="/paths")
@@ -11,6 +17,24 @@ router = APIRouter(prefix="/paths")
 class SelectKpRequest(Model):
     kp_id: Identifier
     action: Literal["focus", "defer", "undefer"]
+
+
+class ReviewSettingsRequest(Model):
+    desired_retention: DesiredRetention
+
+
+@router.get("/{path_id}/review-queue")
+async def get_review_queue(path_id: str, request: Request) -> ReviewQueueResponse:
+    return await request.app.state.course_repo.get_review_queue(path_id)
+
+
+@router.post("/{path_id}/review-settings")
+async def update_review_settings(
+    path_id: str, body: ReviewSettingsRequest, request: Request
+) -> ReviewQueueResponse:
+    return await request.app.state.course_repo.update_review_settings(
+        path_id, body.desired_retention
+    )
 
 
 @router.get("/{path_id}")

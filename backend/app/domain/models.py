@@ -1,5 +1,6 @@
 """V1.1 domain types. Only public projections belong in API responses."""
 
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -307,8 +308,59 @@ class _StateFields(Model):
     state_version: int = Field(default=1, ge=1)
 
 
+DesiredRetention = Annotated[float, Field(ge=0.70, le=0.99)]
+Probability = Annotated[float, Field(ge=0, le=1)]
+
+
+class _RetentionFields(Model):
+    stability_days: float = Field(gt=0, allow_inf_nan=False)
+    difficulty: Probability
+    retrievability: Probability
+    desired_retention: DesiredRetention = 0.9
+    next_review_at: str | None = None
+    last_review_at: str | None = None
+    review_count: Count = 0
+    lapse_count: Count = 0
+
+
+class RetentionState(_RetentionFields):
+    interval_index: Count = 0
+    consecutive_correct: Count = 0
+    consecutive_wrong: Count = 0
+    last_scheduled_at: str | None = None
+    scheduled_after_failure: bool = False
+
+
+class RetentionPublic(_RetentionFields):
+    forgetting_risk: Probability
+    is_due: bool
+
+
+class ReviewTaskPublic(Model):
+    kp_id: Identifier
+    kp_name: str
+    kp_type: KnowledgeType
+    module_name: str
+    learning_stage: LearningStage
+    mastery_score: Probability
+    due_at: str
+    is_due: bool
+    forgetting_risk: Probability
+    retrievability: Probability
+    priority: int
+    reason: str
+
+
+class ReviewQueueResponse(Model):
+    path_id: Identifier
+    desired_retention: DesiredRetention
+    due_count: Count
+    items: list[ReviewTaskPublic]
+
+
 class KPStatePublic(_StateFields):
     annotation: PathNodeAnnotation
+    retention: RetentionPublic | None = None
 
 
 class SelectKpResponse(Model):
@@ -328,10 +380,17 @@ class KPState(_StateFields):
     rescue_explain_used: bool = False
     retention: dict = Field(default_factory=dict)
 
-    def to_public(self, annotation: PathNodeAnnotation) -> KPStatePublic:
+    def to_public(
+        self, annotation: PathNodeAnnotation, now: datetime | None = None
+    ) -> KPStatePublic:
+        from .scheduler import project_retention_public
+
         return KPStatePublic(
             **self.model_dump(include=set(_StateFields.model_fields)),
             annotation=annotation,
+            retention=project_retention_public(
+                self.retention, self, now or datetime.now(UTC)
+            ),
         )
 
 
@@ -356,6 +415,7 @@ class GradeResult(Model):
 class PolicyConstraints(Model):
     allowed_actions: list[TeachingAction]
     recommended_action: TeachingAction | None
+    is_retention_review: bool = False
     blocked_reasons: list[str] = Field(default_factory=list)
     mandatory_guidance: list[str] = Field(default_factory=list)
     course_completed: bool = False

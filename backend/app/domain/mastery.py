@@ -100,6 +100,8 @@ def apply_evaluation_update(
     verdict: Verdict,
     is_independent: bool,
     misconception_item: MisconceptionItem | None = None,
+    *,
+    retention_only: bool = False,
 ) -> KPState:
     """Apply one newly claimed evaluation. Supply full ascending history including this score.
 
@@ -130,7 +132,7 @@ def apply_evaluation_update(
                 misconception_item.model_copy(deep=True)
             )
 
-    if assessment_kind in (Kind.DIAGNOSTIC, Kind.SOCRATIC):
+    if retention_only or assessment_kind in (Kind.DIAGNOSTIC, Kind.SOCRATIC):
         return result
     if not is_independent:
         result.assisted_attempts += 1

@@ -23,10 +23,18 @@ from app.domain.models import (
     MasteryPathPublic,
     Model,
     QuizCardPublic,
+    RetentionState,
+    ReviewQueueResponse,
     SelectKpResponse,
     SessionPublic,
 )
 from app.domain.policy import select_next_kp
+from app.domain.scheduler import (
+    DEFAULT_DESIRED_RETENTION,
+    build_review_queue,
+    rescale_desired_retention,
+    validate_desired_retention,
+)
 from app.storage.database import Database, fetch_one
 
 
@@ -73,7 +81,28 @@ class _Path:
     session: SessionPublic
     states: dict[str, KPState]
 
-    def selection(self) -> SelectKpResponse:
+    @property
+    def desired_retention(self) -> float:
+        return next(
+            (
+                s.retention["desired_retention"]
+                for s in self.states.values()
+                if "desired_retention" in s.retention
+            ),
+            DEFAULT_DESIRED_RETENTION,
+        )
+
+    def queue(self, now: datetime) -> ReviewQueueResponse:
+        items = build_review_queue(self.path.modules, self.states, now)
+        return ReviewQueueResponse(
+            path_id=self.path.id,
+            desired_retention=self.desired_retention,
+            due_count=sum(task.is_due for task in items),
+            items=items,
+        )
+
+    def selection(self, now: datetime | None = None) -> SelectKpResponse:
+        now = now or datetime.now(UTC)
         modules = self.path.modules
         active, current = self.session.active_kp_id, self.path.current_kp_id
         labels = compute_path_annotations(modules, self.states, active, current)
@@ -83,7 +112,9 @@ class _Path:
             current_kp_id=current,
             active_kp_id=active,
             session=self.session,
-            kp_states=[self.states[k].to_public(label) for k, label in labels.items()],
+            kp_states=[
+                self.states[k].to_public(label, now) for k, label in labels.items()
+            ],
             path_progress_pct=pct,
             course_completed=complete,
             all_remaining_deferred=deferred,
@@ -273,6 +304,52 @@ class CourseRepository:
             quiz = await _active_quiz(conn, data.session.id)
         snapshot = data.public(CoursePublic(**dict(row)))
         return PathSnapshot(**snapshot.model_dump(), active_quiz=quiz)
+
+    async def get_review_queue(
+        self, path_id: str, now: datetime | None = None
+    ) -> ReviewQueueResponse:
+        async with self.db.read() as conn:
+            data = await load_path(conn, path_id)
+        return data.queue(now or datetime.now(UTC))
+
+    async def update_review_settings(
+        self, path_id: str, desired_retention: float, now: datetime | None = None
+    ) -> ReviewQueueResponse:
+        validate_desired_retention(desired_retention)
+        async with self.db.write() as conn:
+            data = await load_path(conn, path_id)
+            now = now or datetime.now(UTC)
+            changes = []
+            for module in data.path.modules:
+                for kp in module.knowledge_points:
+                    state = data.states[kp.id]
+                    if state.retention.keys() == {"desired_retention"}:
+                        state.retention = {"desired_retention": desired_retention}
+                        changes.append((json.dumps(state.retention), path_id, kp.id))
+                        continue
+                    if not state.retention:
+                        continue
+                    updated = rescale_desired_retention(
+                        RetentionState.model_validate(state.retention),
+                        kp.type,
+                        desired_retention,
+                        now,
+                    )
+                    state.retention = updated.model_dump()
+                    changes.append((updated.model_dump_json(), path_id, kp.id))
+            # Before the first assessment, retain only the preference in one row.
+            # No stability or dates are invented.
+            if not changes:
+                first = data.path.modules[0].knowledge_points[0].id
+                data.states[first].retention = {"desired_retention": desired_retention}
+                changes.append(
+                    (json.dumps(data.states[first].retention), path_id, first)
+                )
+            await conn.executemany(
+                "UPDATE kp_states SET retention_json=? WHERE path_id=? AND kp_id=?",
+                changes,
+            )
+        return data.queue(now)
 
     async def select_kp(
         self, path_id: str, kp_id: str, action: str

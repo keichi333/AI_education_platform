@@ -238,6 +238,7 @@ class TeachingOrchestrator:
             user_message=content if turn.intent == "message" else "",
         )
         turn.decision = result.decision
+        turn.is_retention_review = rules.is_retention_review
         turn.mode = result.effective_mode
         turn.student_intent = result.student_intent
         turn.override_guidance = result.override_guidance
