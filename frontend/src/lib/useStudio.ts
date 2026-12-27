@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getPath, getSessionMessages, peekQuiz, requestQuizHint, selectKp, submitQuiz } from "./api";
+import {
+  getPath, getSessionMessages, peekQuiz, popRemediation, pushRemediation, requestQuizHint, selectKp, submitQuiz,
+} from "./api";
 import { streamThread, type PendingBlock } from "./streamThread";
 import type {
   ChatMessagePublic, IngestResponse, KPStatePublic, PathSnapshot, QuizCardPublic, QuizSubmission,
-  SelectKpRequest, TeachingAction, TurnRequest,
+  PushRemediationRequest, SelectKpRequest, SelectKpResponse, TeachingAction, TurnRequest,
 } from "../types/tutor";
 
 export type Studio = PathSnapshot & { messages: ChatMessagePublic[] };
@@ -87,11 +89,15 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
         pending: setPendingBlock,
         messages: change => setData(prev => prev && ({ ...prev, messages: change(prev.messages) })),
         quiz: active_quiz => setData(prev => prev && ({ ...prev, active_quiz })),
-        state: ({ session_interaction_state, active_kp_id, current_kp_id, kp_states,
+        state: ({ session_interaction_state, active_kp_id, current_kp_id, kp_states, remediation_stack,
           path_progress_pct, course_completed, all_remaining_deferred }) => {
           setData(prev => prev && ({ ...prev, kp_states: latestStates(prev, kp_states), path_progress_pct, course_completed,
             all_remaining_deferred, mastery_path: { ...prev.mastery_path, current_kp_id },
-            session: { ...prev.session, active_kp_id, interaction_state: session_interaction_state } }));
+            session: { ...prev.session, active_kp_id, interaction_state: session_interaction_state,
+              ...(remediation_stack !== undefined && {
+                remediation_stack, mode: remediation_stack.length ? "remediation" : "study",
+              }),
+            } }));
         },
       });
       if (signal.aborted) return;
@@ -122,18 +128,36 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
     return () => clearTimeout(timer);
   }, [waiting, operation, error, data]);
 
-  function select(kp_id: string, action: SelectKpRequest["action"]) {
+  function changeSelection(request: () => Promise<SelectKpResponse>) {
     return run("select", async signal => {
-      const result = await selectKp(pathId, { kp_id, action });
+      const result = await request();
       if (signal.aborted) return;
       setSelection({ id: result.active_kp_id });
       setData(prev => prev && ({
-        ...prev, session: result.session, kp_states: latestStates(prev, result.kp_states),
+        ...prev, session: { ...result.session, active_kp_id: result.active_kp_id },
+        kp_states: latestStates(prev, result.kp_states),
         all_remaining_deferred: result.all_remaining_deferred, course_completed: result.course_completed,
         path_progress_pct: result.path_progress_pct,
         mastery_path: { ...prev.mastery_path, current_kp_id: result.current_kp_id },
       }));
     });
+  }
+
+  function select(kp_id: string, action: SelectKpRequest["action"]) {
+    return changeSelection(() => selectKp(pathId, { kp_id, action }));
+  }
+
+  const canRemediate = !!data && !operation && !data.active_quiz &&
+    ["idle", "completed"].includes(data.session.interaction_state);
+
+  function push(payload: PushRemediationRequest) {
+    if (!canRemediate || !data.session.active_kp_id) return;
+    return changeSelection(() => pushRemediation(data.session.id, payload));
+  }
+
+  function pop(action: "cancel" | "return" = "cancel") {
+    if (!canRemediate || !data.session.remediation_stack?.length) return;
+    return changeSelection(() => popRemediation(data.session.id, action));
   }
 
   function peek(quiz: QuizCardPublic) {
@@ -175,7 +199,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
   }
 
   return { data, operation, selection, pendingBlock, busy: !!operation || waiting, error, sync, select,
-    send, hint, peek, grade, mergeBranchState };
+    send, hint, peek, grade, mergeBranchState, canRemediate, pushRemediation: push, popRemediation: pop };
 }
 
 export type Controller = ReturnType<typeof useStudio>;

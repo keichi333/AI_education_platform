@@ -2,7 +2,7 @@ import type {
   BranchPublic, CreateBranchRequest, ResolveBranchResponse,
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
   QuizHint, QuizResult, QuizSubmission, Sample, SelectKpRequest,
-  SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
+  PushRemediationRequest, SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
 } from "../types/tutor";
 
 export const peekQuiz = (quizId: string) =>
@@ -54,6 +54,12 @@ export const getPath = (pathId: string) =>
 
 export const selectKp = (pathId: string, payload: SelectKpRequest) =>
   request<SelectKpResponse>(`/paths/${encodeURIComponent(pathId)}/select-kp`, post(payload));
+
+export const pushRemediation = (sessionId: string, payload: PushRemediationRequest) =>
+  request<SelectKpResponse>(`/sessions/${encodeURIComponent(sessionId)}/remediation/push`, post(payload));
+
+export const popRemediation = (sessionId: string, action: "return" | "cancel" = "cancel") =>
+  request<SelectKpResponse>(`/sessions/${encodeURIComponent(sessionId)}/remediation/pop`, post({ action }));
 
 export const getSessionMessages = (sessionId: string, threadId = "main") =>
   request<SessionMessagesSnapshot>(

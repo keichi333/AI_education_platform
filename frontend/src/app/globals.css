@@ -239,6 +239,20 @@ progress::-webkit-progress-value { background: var(--status-mastered); transitio
 .context h2 { font-size: 1.25rem; }
 .context span { flex: none; padding: 2px 0.5rem; border-radius: 10px; background: var(--bg-subtle); font-size: var(--text-xs); }
 .context button { margin-left: auto; }
+.remediation-trail {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 1rem;
+  padding-block: 0.45rem; border-bottom: 1px solid #c5a26680; color: #80521b;
+}
+.remediation-trail ol {
+  flex: 1 1 18rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline;
+  max-height: 6em; overflow: auto; font-size: var(--text-sm); overflow-wrap: anywhere;
+}
+.remediation-trail li:last-child { font-weight: 600; }
+.remediation-trail li span { margin-inline: 0.4rem; color: #a2763f; }
+.remediation-trail .link, .path-list .remediation-label { margin-left: auto; white-space: nowrap; }
+.path-list .remediation-label { color: #80521b; }
+.path-list .path-name { min-width: 0; overflow-wrap: anywhere; }
+.link.remediation-link { display: flex; text-align: left; overflow-wrap: anywhere; margin-block: 0.25rem 0.75rem; }
 .reading { flex: 1; overflow: auto; position: relative; scrollbar-width: thin; overflow-anchor: none; overscroll-behavior: contain; }
 .reading > div { padding-block: 1.5rem; }
 .teacher { margin-bottom: 1.5rem; }

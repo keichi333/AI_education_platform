@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronsRight } from "lucide-react";
+import { ArrowUp, ChevronsRight, CornerUpLeft } from "lucide-react";
 import FeynmanRecallCard from "../feynman/FeynmanRecallCard";
 import FeynmanDiffView from "../feynman/FeynmanDiffView";
 import type { FeynmanDiffPayload, InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
@@ -24,6 +24,24 @@ function Decision({ value: d }: { value: PublicDecisionSummary }) {
     <p>可选动作 · {d.allowed_actions.map(a => actions[a]).join("、")}</p>
     <p>{d.rationale}</p>
   </details>;
+}
+
+function RemediationTrail({ data, controller }: { data: Studio; controller: Controller }) {
+  const stack = data.session.remediation_stack;
+  if (!stack?.length) return null;
+  const names = new Map(data.mastery_path.modules.flatMap(m => m.knowledge_points).map(k => [k.id, k.name]));
+  return <section className="remediation-trail reading-width" aria-label="补学回溯">
+    <ol aria-live="polite">
+      <li>主线「{names.get(stack[0].origin_kp_id) ?? stack[0].origin_kp_id}」</li>
+      {stack.map((frame, index) => <li key={frame.prereq_kp_id} title={frame.trigger_detail}>
+        <span aria-hidden="true">›</span>
+        {index === stack.length - 1 ? "正在补" : "补学"}「{names.get(frame.prereq_kp_id) ?? frame.prereq_kp_id}」
+      </li>)}
+    </ol>
+    <button className="link" disabled={!controller.canRemediate} onClick={() => controller.popRemediation("cancel")}>
+      <CornerUpLeft size={15}/>返回原知识点
+    </button>
+  </section>;
 }
 
 function Composer({ controller }: { controller: Controller }) {
@@ -160,6 +178,7 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
           暂缓跳过 <ChevronsRight size={15}/>
         </button>}
     </div>}
+    <RemediationTrail data={data} controller={controller}/>
     <div ref={stream} className="reading" onScroll={e => {
       const el = e.currentTarget;
       if (el.scrollTop < previousTop.current) following.current = false;

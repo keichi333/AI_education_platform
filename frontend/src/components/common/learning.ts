@@ -19,3 +19,25 @@ export function context(data: Studio) {
     state: data.kp_states.find(s => s.kp_id === id),
   };
 }
+
+// Traversal can cross module boundaries and revisit shared ancestors in the DAG.
+export function remediationTargets(data: Studio) {
+  const targets = new Map<string, string>();
+  const { active_kp_id: origin, remediation_stack: stack = [] } = data.session;
+  if (!origin || stack.length >= 5) return targets;
+  const points = new Map(data.mastery_path.modules.flatMap(m => m.knowledge_points).map(k => [k.id, k]));
+  const states = new Set(data.kp_states.map(s => s.kp_id));
+  const reserved = new Set(stack.flatMap(f => [f.origin_kp_id, f.prereq_kp_id]));
+  const visited = new Set([origin]);
+  const pending = [...(points.get(origin)?.prerequisite_ids ?? [])];
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const point = points.get(id);
+    if (!point) continue;
+    if (!reserved.has(id) && states.has(id)) targets.set(id, point.name);
+    pending.push(...point.prerequisite_ids);
+  }
+  return targets;
+}

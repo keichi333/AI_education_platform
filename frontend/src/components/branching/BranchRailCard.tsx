@@ -1,14 +1,28 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowUp, Expand } from "lucide-react";
-import type { BranchPublic, StepSvgPayload } from "../../types/tutor";
+import type { BranchPublic, PushRemediationRequest, StepSvgPayload } from "../../types/tutor";
 import type { Branches } from "../../lib/useBranches";
 import MarkdownMath from "../common/MarkdownMath";
 import StepSvgViewer from "../visuals/StepSvgViewer";
 
 const labels = { open: "探索中", resolved_merged: "已回流", closed: "已关闭" };
 
-export function BranchConversation({ model, branch, compact }: {
-  model: Branches; branch: BranchPublic; compact: boolean;
+export type Remediation = {
+  targets: Map<string, string>;
+  start: (payload: PushRemediationRequest) => void;
+};
+
+function GapLink({ branch, remediation }: { branch: BranchPublic; remediation?: Remediation }) {
+  const { takeaway } = branch;
+  const id = takeaway?.prereq_gap_kp_id;
+  if (branch.status === "open" || !id || !remediation?.targets.has(id)) return null;
+  return <button className="link remediation-link" onClick={() => remediation.start({
+    prereq_kp_id: id, reason: "branch_prereq_gap", trigger_detail: takeaway.one_line_summary,
+  })}>去补前置：{remediation.targets.get(id)}</button>;
+}
+
+export function BranchConversation({ model, branch, compact, remediation }: {
+  model: Branches; branch: BranchPublic; compact: boolean; remediation?: Remediation;
 }) {
   const { anchor, id, status, takeaway } = branch;
   const t = model.thread(id);
@@ -51,6 +65,7 @@ export function BranchConversation({ model, branch, compact }: {
         <small>{Object.entries(anchor.params_snapshot).map(([key,value]) => key + " = " + value).join(" · ")}</small>
       </>}</blockquote>
       {takeaway && <p className="truncate" title={takeaway.one_line_summary}>{takeaway.one_line_summary}</p>}
+      <GapLink branch={branch} remediation={remediation}/>
     </header>
     <div className="branch-reading" ref={reading} onScroll={e => {
       const el = e.currentTarget;
@@ -89,7 +104,9 @@ export function BranchConversation({ model, branch, compact }: {
   </section>;
 }
 
-export default function BranchRailCard({ model, children }: { model: Branches; children: ReactNode }) {
+export default function BranchRailCard({ model, children, remediation }: {
+  model: Branches; children: ReactNode; remediation?: Remediation;
+}) {
   const { showBranches, setShowBranches, branches, card, pageId } = model;
   const top = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -102,13 +119,15 @@ export default function BranchRailCard({ model, children }: { model: Branches; c
     </div>
     {!showBranches ? children : <>
       {model.error && <p className="notice" role="alert">{model.error}</p>}
-      {card && <BranchConversation key={card.id} model={model} branch={card} compact/>}
+      {card && <BranchConversation key={card.id} model={model} branch={card} compact remediation={remediation}/>}
       {!branches.length && !model.error && <p className="text-sm text-(--ink-secondary)">划选讲解中的文字即可旁问。</p>}
-      {branches.slice().reverse().map(b => b.id !== card?.id && <button className="branch-row" key={b.id}
-        disabled={pageId === b.id} onClick={() => model.openCard(b)}>
-        <span className="spread"><span className="truncate">{b.title}</span><small>{labels[b.status]}</small></span>
-        {b.takeaway && <small className="truncate" title={b.takeaway.one_line_summary}>{b.takeaway.one_line_summary}</small>}
-      </button>)}
+      {branches.slice().reverse().map(b => b.id !== card?.id && <div key={b.id}>
+        <button className="branch-row" disabled={pageId === b.id} onClick={() => model.openCard(b)}>
+          <span className="spread"><span className="truncate">{b.title}</span><small>{labels[b.status]}</small></span>
+          {b.takeaway && <small className="truncate" title={b.takeaway.one_line_summary}>{b.takeaway.one_line_summary}</small>}
+        </button>
+        {pageId !== b.id && <GapLink branch={b} remediation={remediation}/>}
+      </div>)}
     </>}
   </div>;
 }

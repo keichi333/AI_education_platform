@@ -65,10 +65,28 @@ export interface MasteryPathPublic {
   updated_at: string;
 }
 
+export type RemediationReason = "consecutive_failures" | "branch_prereq_gap" | "manual_remediation";
+
+export interface RemediationFrame {
+  origin_kp_id: string;
+  prereq_kp_id: string;
+  reason: RemediationReason;
+  trigger_detail: string;
+  initial_stage: LearningStage;
+  pushed_at: string;
+}
+
+export interface PushRemediationRequest {
+  prereq_kp_id: string;
+  reason: Exclude<RemediationReason, "consecutive_failures">;
+  trigger_detail?: string;
+}
+
 export interface SessionPublic {
   id: string;
   path_id: string;
   mode: "study" | "feynman" | "remediation";
+  remediation_stack?: RemediationFrame[];
   interaction_state: SessionInteractionState;
   learner_level: LearnerLevel;
   active_kp_id: string | null;
@@ -366,6 +384,7 @@ interface EventPayloads {
   token: { message_id: string; seq: number; delta: string };
   quiz_card: { quiz: QuizCardPublic };
   state_update: PathProgress & {
+    remediation_stack?: RemediationFrame[];
     session_interaction_state: SessionInteractionState;
     active_kp_id: string | null;
     current_kp_id: string | null;

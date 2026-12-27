@@ -1,9 +1,9 @@
 import { CornerUpLeft } from "lucide-react";
 import type { Branches } from "../../lib/useBranches";
-import { BranchConversation } from "./BranchRailCard";
+import { BranchConversation, type Remediation } from "./BranchRailCard";
 import SelectionPopover from "./SelectionPopover";
 
-export default function BranchPageView({ model }: { model: Branches }) {
+export default function BranchPageView({ model, remediation }: { model: Branches; remediation?: Remediation }) {
   const { page, branches, navigate } = model;
   if (!page) return null;
   const path = [page];
@@ -24,7 +24,7 @@ export default function BranchPageView({ model }: { model: Branches }) {
           <CornerUpLeft size={14}/>回到原文
         </button>
       </div>
-      <BranchConversation model={model} branch={page} compact={false}/>
+      <BranchConversation model={model} branch={page} compact={false} remediation={remediation}/>
     </div>
   </SelectionPopover>;
 }
