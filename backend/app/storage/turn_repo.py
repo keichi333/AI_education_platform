@@ -20,12 +20,14 @@ from app.domain.models import (
     PublicDecisionSummary,
     QuizCardPublic,
     QuizContract,
+    RemediationReason,
     SessionPublic,
 )
 from app.domain.models import TeachingAction as A
 from app.engine.prompts import PROMPT_VERSION
+from app.storage import remediation_repo
 from app.storage.branch_repo import BranchConflict, read_branch
-from app.storage.course_repo import load_path
+from app.storage.course_repo import TurnConflict, load_path
 from app.storage.database import Database, fetch_one
 from app.storage.memory_repo import Evidence, insert_evidence
 from app.storage.quiz_repo import (
@@ -34,10 +36,6 @@ from app.storage.quiz_repo import (
     set_session_state,
     waiting_state,
 )
-
-
-class TurnConflict(RuntimeError):
-    pass
 
 
 class SessionNotFound(LookupError):
@@ -171,6 +169,7 @@ class Turn:
     student_intent: str | None = None
     override_guidance: str | None = None
     next_id: str | None = None
+    remediation_target: str | None = None
     compact: bool = False
 
     def elapsed(self):
@@ -194,6 +193,9 @@ async def _state(conn, turn):
     return {
         "turn_id": turn.id,
         "session_interaction_state": data.session.interaction_state,
+        "remediation_stack": [
+            f.model_dump(mode="json") for f in data.session.remediation_stack
+        ],
         **result,
     }
 
@@ -521,12 +523,29 @@ async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
         ):
             raise TurnConflict("轮次已结束")
         await _record_action(conn, turn, data)
-        if turn.decision.action == A.ADVANCE_NEXT:
-            await conn.execute(
-                "UPDATE mastery_paths SET current_kp_id=?,updated_at=? WHERE id=?",
-                (turn.next_id, now(), turn.path_id),
+        stack = data.session.remediation_stack
+        if turn.decision.action == A.REMEDIATE_PREREQ and turn.remediation_target:
+            await remediation_repo.push_frame(
+                conn,
+                data,
+                turn.kp_id,
+                turn.remediation_target,
+                RemediationReason.CONSECUTIVE_FAILURES,
+                "连续答错，先巩固前置知识。",
+                turn_id=turn.id,
             )
-            if turn.next_id:
+        elif turn.decision.action == A.ADVANCE_NEXT:
+            returning = bool(stack) and stack[-1].prereq_kp_id == turn.kp_id
+            if returning:
+                if not await remediation_repo.ready_to_return(conn, data, stack[-1]):
+                    raise TurnConflict("前置补学尚未达标")
+                await remediation_repo.pop_frame(conn, data, turn_id=turn.id)
+            elif not stack:
+                await conn.execute(
+                    "UPDATE mastery_paths SET current_kp_id=?,updated_at=? WHERE id=?",
+                    (turn.next_id, now(), turn.path_id),
+                )
+            if turn.next_id and not returning:
                 await conn.execute(
                     "UPDATE sessions SET active_kp_id=? WHERE id=?",
                     (turn.next_id, turn.session_id),

@@ -10,10 +10,11 @@ from uuid import uuid4
 
 from openai import OpenAIError
 
-from app.domain.dag import find_unmastered_prerequisites
+from app.domain.dag import find_unmastered_prerequisites, topological_order
 from app.domain.models import (
     AssessmentKind,
     DecisionSource,
+    RemediationReason,
     StudentTurnIntent,
     UserIntent,
     Verdict,
@@ -21,6 +22,7 @@ from app.domain.models import (
 )
 from app.domain.models import TeachingAction as A
 from app.domain.policy import redirect_constraints, review_constraints, select_next_kp
+from app.domain.remediation import RemediationConflict, push_remediation_frame
 from app.engine import executor, planner, prompts
 from app.engine.evaluator import Evaluator, _safe_hint
 from app.engine.feynman_diagram import generate_feynman_diff
@@ -31,6 +33,7 @@ from app.storage import turn_repo
 from app.storage.course_repo import load_path
 from app.storage.database import Database
 from app.storage.quiz_repo import QuizRepository, waiting_state
+from app.storage.remediation_repo import ready_to_return
 from app.storage.turn_repo import Turn
 
 logger = logging.getLogger(__name__)
@@ -179,11 +182,23 @@ class TeachingOrchestrator:
         turn.phase = "plan"
         async with self.db.read() as conn:
             data = await load_path(conn, turn.path_id, turn.session_id)
+            stack = data.session.remediation_stack
+            frame = (
+                stack[-1] if stack and stack[-1].prereq_kp_id == turn.kp_id else None
+            )
+            ready = await ready_to_return(conn, data, frame) if frame else False
         modules = data.path.modules
         points = {kp.id: kp for m in modules for kp in m.knowledge_points}
         kp = points[turn.kp_id]
         waiting = waiting_state(turn.pending.assessment_kind) if turn.pending else None
-        rules = planner.constraints_for(kp, data, turn.profile, waiting_state=waiting)
+        rules = planner.constraints_for(
+            kp,
+            data,
+            turn.profile,
+            waiting_state=waiting,
+            remediation_frame=frame,
+            remediation_ready_to_return=ready,
+        )
         if rules.all_remaining_deferred:
             turn.mode = "deferred"
             turn.text = "剩余知识点均已暂缓。请在学习路径中选择一个暂缓节点恢复学习。"
@@ -246,7 +261,8 @@ class TeachingOrchestrator:
             return kp, None, None, context
         action = turn.decision.action
         if action == A.REMEDIATE_PREREQ:
-            ref = find_unmastered_prerequisites(kp.id, modules, data.states)[0]
+            unmet = set(find_unmastered_prerequisites(kp.id, modules, data.states))
+            ref = next(key for key in topological_order(modules) if key in unmet)
             prior = await self.memory.build_turn_context(
                 turn.session_id, turn.path_id, ref, turn.thread_id
             )
@@ -254,8 +270,32 @@ class TeachingOrchestrator:
                 key: prior.executor_context[key]
                 for key in ("knowledge_point", "source_chunks")
             }
+            try:
+                push_remediation_frame(
+                    stack,
+                    kp.id,
+                    ref,
+                    modules,
+                    data.states,
+                    RemediationReason.CONSECUTIVE_FAILURES,
+                )
+            except RemediationConflict:
+                pass  # The explanation is still useful at the depth/cycle limit.
+            else:
+                turn.remediation_target = ref
+                context["remediation_target"] = {"id": ref, "name": points[ref].name}
         elif action == A.ADVANCE_NEXT:
-            turn.next_id = select_next_kp(modules, data.states, exclude_kp_id=kp.id)
+            if frame:
+                turn.next_id = frame.origin_kp_id
+                context["remediation_return"] = "补学完成，回归原知识点"
+                turn.decision = turn.decision.model_copy(
+                    update={"rationale": "前置补学已达标，回到原知识点继续学习。"}
+                )
+            elif stack:
+                # Reviewing a different node must not pop or advance the main path.
+                turn.next_id = stack[-1].prereq_kp_id
+            else:
+                turn.next_id = select_next_kp(modules, data.states, exclude_kp_id=kp.id)
             if turn.next_id:
                 context["next_kp"] = points[turn.next_id].model_dump(mode="json")
             else:

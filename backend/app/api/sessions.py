@@ -8,8 +8,15 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import model_validator
 
-from app.domain.models import Identifier, Model, TeachingAction
+from app.domain.models import (
+    Identifier,
+    Model,
+    RemediationReason,
+    SelectKpResponse,
+    TeachingAction,
+)
 from app.engine.orchestrator import OrchestratorEvent
+from app.storage.remediation_repo import RemediationRepository
 from app.storage.turn_repo import SessionMessagesSnapshot, load_session_messages
 
 router = APIRouter(prefix="/sessions")
@@ -18,6 +25,37 @@ _SSE_HEADERS = {
     "Cache-Control": "no-cache",
     "X-Accel-Buffering": "no",
 }
+
+
+class PushRemediationRequest(Model):
+    prereq_kp_id: Identifier
+    reason: Literal["manual_remediation", "branch_prereq_gap"] = "manual_remediation"
+    trigger_detail: str = ""
+
+
+class PopRemediationRequest(Model):
+    action: Literal["return", "cancel"] = "return"
+
+
+@router.post("/{session_id}/remediation/push")
+async def push_remediation(
+    session_id: str, request: Request, body: PushRemediationRequest
+) -> SelectKpResponse:
+    repo = RemediationRepository(request.app.state.course_repo.db)
+    return await repo.push_remediation(
+        session_id,
+        body.prereq_kp_id,
+        RemediationReason(body.reason),
+        body.trigger_detail,
+    )
+
+
+@router.post("/{session_id}/remediation/pop")
+async def pop_remediation(
+    session_id: str, request: Request, body: PopRemediationRequest | None = None
+) -> SelectKpResponse:
+    repo = RemediationRepository(request.app.state.course_repo.db)
+    return await repo.pop_remediation(session_id, body.action if body else "return")
 
 
 class TurnRequest(Model):

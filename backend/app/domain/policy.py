@@ -13,6 +13,7 @@ from .models import (
     KPState,
     LearningStage,
     PolicyConstraints,
+    RemediationFrame,
     SessionInteractionState,
 )
 from .models import TeachingAction as Action
@@ -82,6 +83,8 @@ def compute_policy_constraints(
     kp_states: States,
     interaction_state: SessionInteractionState,
     teaching_strategy: str = "teach_first",
+    remediation_frame: RemediationFrame | None = None,
+    remediation_ready_to_return: bool = False,
 ) -> PolicyConstraints:
     """Evaluate priority rules before any planner, including deterministic fast paths."""
     if interaction_state != SessionInteractionState.IDLE:
@@ -94,6 +97,36 @@ def compute_policy_constraints(
 
     # The most recent assessment may not yet be reflected in the path snapshot.
     mastered = is_kp_mastered(kp, state)
+    if remediation_frame and remediation_frame.prereq_kp_id == kp.id:
+        if remediation_ready_to_return:
+            return PolicyConstraints(
+                allowed_actions=[
+                    Action.ADVANCE_NEXT,
+                    Action.POP_QUIZ,
+                    Action.EXPLAIN_CONCEPT,
+                ],
+                recommended_action=Action.ADVANCE_NEXT,
+                mandatory_guidance=[
+                    "前置补学已达标，简短肯定并自然回归原知识点继续学习。"
+                ],
+            )
+        if remediation_frame.initial_stage == LearningStage.MASTERED:
+            actions = [Action.POP_QUIZ]
+            if kp.type in (KnowledgeType.CONCEPT, KnowledgeType.DESIGN):
+                actions.append(Action.FEYNMAN_RETELL)
+            if state.consecutive_explains < 2:
+                actions.append(Action.EXPLAIN_CONCEPT)
+            return PolicyConstraints(
+                allowed_actions=actions,
+                recommended_action=Action.POP_QUIZ,
+                blocked_reasons=["本次前置巩固尚未独立复核通过"],
+                mandatory_guidance=[
+                    f"正在为 {remediation_frame.origin_kp_id} 回溯巩固前置知识，请安排一次简短独立检验。"
+                ],
+                assessment_kind=AssessmentKind.RECALL
+                if kp.type == KnowledgeType.MEMORY
+                else AssessmentKind.APPLICATION,
+            )
     states = {**kp_states, kp.id: state}
     _, completed, deferred = compute_course_progress(modules, states)
     if completed:
@@ -136,7 +169,7 @@ def compute_policy_constraints(
         prereqs = find_unmastered_prerequisites(kp.id, modules, states)
         if prereqs:
             actions = [Action.REMEDIATE_PREREQ, Action.EXPLAIN_CONCEPT, Action.POP_QUIZ]
-            guidance.append("针对前置知识回顾并提供手动跳转：" + "、".join(prereqs))
+            guidance.append("针对前置知识缺口安排补学：" + "、".join(prereqs))
         elif not state.rescue_explain_used:
             actions = [Action.EXPLAIN_CONCEPT, Action.POP_QUIZ]
             guidance.append("换角度分步举例，限一次补救讲解。")

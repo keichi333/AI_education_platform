@@ -238,10 +238,26 @@ class LearnerProfile(Model):
     )
 
 
+class RemediationReason(StrEnum):
+    CONSECUTIVE_FAILURES = "consecutive_failures"
+    BRANCH_PREREQ_GAP = "branch_prereq_gap"
+    MANUAL_REMEDIATION = "manual_remediation"
+
+
+class RemediationFrame(Model):
+    origin_kp_id: Identifier
+    prereq_kp_id: Identifier
+    reason: RemediationReason
+    trigger_detail: str = ""
+    initial_stage: LearningStage
+    pushed_at: str
+
+
 class _SessionFields(Model):
     id: Identifier
     path_id: Identifier
     mode: Literal["study", "feynman", "remediation"] = "study"
+    remediation_stack: list[RemediationFrame] = Field(default_factory=list)
     interaction_state: SessionInteractionState = SessionInteractionState.IDLE
     active_kp_id: str | None = None
     created_at: str

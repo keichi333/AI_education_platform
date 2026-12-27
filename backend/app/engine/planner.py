@@ -14,6 +14,7 @@ from app.domain.models import (
     PedagogicalDecision,
     PolicyConstraints,
     PublicDecisionSummary,
+    RemediationFrame,
     ScaffoldingLevel,
     VisualMode,
 )
@@ -42,7 +43,13 @@ def difficulty(
 
 
 def constraints_for(
-    kp, data, profile: LearnerProfile, *, waiting_state: str | None = None
+    kp,
+    data,
+    profile: LearnerProfile,
+    *,
+    waiting_state: str | None = None,
+    remediation_frame: RemediationFrame | None = None,
+    remediation_ready_to_return: bool = False,
 ) -> PolicyConstraints:
     # The orchestrator holds the generating lock. Normal planning is reached only
     # after any preceding interaction has been resolved.
@@ -55,6 +62,8 @@ def constraints_for(
         data.states,
         "idle",
         profile.teaching_strategy,
+        remediation_frame=remediation_frame,
+        remediation_ready_to_return=remediation_ready_to_return,
     )
 
 

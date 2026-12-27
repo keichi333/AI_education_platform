@@ -63,6 +63,10 @@ class SelectionConflict(ValueError):
     pass
 
 
+class TurnConflict(RuntimeError):
+    pass
+
+
 @dataclass
 class _Path:
     path: MasteryPathPublic
@@ -114,7 +118,7 @@ async def load_path(conn, path_id: str, session_id: str | None = None) -> _Path:
     )
     session = await fetch_one(
         conn,
-        """SELECT id,path_id,mode,interaction_state,active_kp_id,created_at,updated_at,
+        """SELECT id,path_id,mode,interaction_state,active_kp_id,created_at,updated_at,remediation_stack_json,
         COALESCE(json_extract(learner_profile_json,'$.learner_level'),'beginner') AS learner_level
         FROM sessions WHERE path_id=? AND (? IS NULL OR id=?) ORDER BY updated_at DESC,id LIMIT 1""",
         path_id,
@@ -135,7 +139,9 @@ async def load_path(conn, path_id: str, session_id: str | None = None) -> _Path:
             retention=json.loads(row["retention_json"]),
         )
         states[state.kp_id] = state
-    return _Path(path, SessionPublic(**dict(session)), states)
+    fields = dict(session)
+    fields["remediation_stack"] = json.loads(fields.pop("remediation_stack_json"))
+    return _Path(path, SessionPublic(**fields), states)
 
 
 async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
@@ -287,6 +293,10 @@ class CourseRepository:
                 if (
                     labels[kp_id] == "blocked_by_prereq"
                     and state.learning_stage == "not_started"
+                    and not any(
+                        kp_id in (frame.origin_kp_id, frame.prereq_kp_id)
+                        for frame in data.session.remediation_stack
+                    )
                 ):
                     raise SelectionConflict("请先完成前置知识点。")
             else:

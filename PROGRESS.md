@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 3 正式启动（Architecture V3.0 与全部 6 张工单已定稿，按「后端三连 M3-01A→M3-02A→M3-03A → 前端三连 M3-01B→M3-02B→M3-03B」推进；当前派发 M3-01A）`
+- **当前阶段**：`Phase 3 后端三连推进中（M3-01A DAG 前置回溯补学栈已验收提交，后端 442 项全绿；下一张派发 M3-02A SRS 间隔复习调度器）`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -57,8 +57,8 @@
 | `P3-00` | 前端体验：多分辨率流体字号与宽屏/笔记本全尺寸自适应排版升级 | Codex | [P3-00](docs/tasks/P3-00-responsive-typography-and-widescreen-layout.md) | `[x]` 已验收（`d0daaa5`） |
 | `P3-01` | 后端智能：有界自主权（Bounded Agency）与零正则联合语义意图规划升级 | Codex | [P3-01](docs/tasks/P3-01-bounded-agency-and-semantic-intent-planning.md) | `[x]` 已验收（`d5172b7`） |
 | `P3-SPEC` | Phase 3 增量架构 V3.0 定稿与全部 6 张原子工单签发 | Antigravity | [architecture-v3.md](docs/architecture-v3.md) | `[x]` 已定稿 |
-| `M3-01A` | 后端 1/3：迁移 003、DAG 自动前置回溯补学栈、达标回弹与 `/remediation` API | Executor | [M3-01A](docs/tasks/M3-01A-backend-remediation-stack.md) | `[ ]` **当前派发** |
-| `M3-02A` | 后端 2/3：SRS 间隔复习调度器、`retention_json` 联动与 `/review-queue` API | Executor | [M3-02A](docs/tasks/M3-02A-backend-srs-scheduler.md) | `[ ]` 依赖 `M3-01A` |
+| `M3-01A` | 后端 1/3：迁移 003、DAG 自动前置回溯补学栈、达标回弹与 `/remediation` API | Codex | [M3-01A](docs/tasks/M3-01A-backend-remediation-stack.md) | `[x]` |
+| `M3-02A` | 后端 2/3：SRS 间隔复习调度器、`retention_json` 联动与 `/review-queue` API | Executor | [M3-02A](docs/tasks/M3-02A-backend-srs-scheduler.md) | `[ ]` **下一张派发** |
 | `M3-03A` | 后端 3/3：`/analytics` 决策聚合统计与 `/export?format=json\|csv` 安全导出 | Executor | [M3-03A](docs/tasks/M3-03A-backend-analytics-and-export.md) | `[ ]` 依赖 `M3-02A`（后端收官） |
 | `M3-01B` | 前端 1/3：补学栈面包屑、旁问一键「去补前置」与路径栏补学状态 | Executor | [M3-01B](docs/tasks/M3-01B-frontend-remediation-stack.md) | `[ ]` 依赖 `M3-03A` |
 | `M3-02B` | 前端 2/3：路径栏到期复习提醒、复习队列与状态栏记忆保持率 | Executor | [M3-02B](docs/tasks/M3-02B-frontend-srs-review-queue.md) | `[ ]` 依赖 `M3-01B` |
@@ -120,3 +120,4 @@
 - **2026-12-27 (`M2-03B` 验收通过 — Phase 2 正式收官)**：独立 Review 全部 10 个新增/修改前端文件并复跑全量校验（前端 `tsc` 0 错、`vitest` 43/43、`build` 成功；后端 `ruff` 全绿、`pytest` 352/352）。`FeynmanRecallCard` 精准遮罩同 KP 先前讲解并在 `/peek` 成功后自动回滚聚焦，`FeynmanDiffView` 实现双图并排/单图居中/独立 ID 隔离/缩放保锚与图内 `<tspan>` 划选，`frameContent.ts` 以 IIFE 隔离生成脚本修复全局 `renderFormula` 同名覆盖冲突。指挥官独立开展真实 `deepseek-flash` + Chrome 全栈复验，实测零同源沙盒调参+公式联动+遥测+带参旁问、费曼隐去原文+双图对照+图内划选、`/peek` 刷新持久化且不虚假点亮质性通关全部通过，Phase 2 十项验收标准 100% 达标！后续可优化项（纳入 Phase 3 / 体验抛光）：放宽后端 `planner.py` 实验快捷正则、为掌握标准与费曼摘要补轻量行内公式渲染。
 - **2026-12-27 (`P3-00` 前端多屏流体排版验收通过)**：独立 Review 提交 `d0daaa5` 涉及的全部 8 个前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（43/43）与 `pnpm build` 全绿，同时完成 `1280×800` / `1440×900` / `1920×1080` / `2560×1440` 四视口真实浏览器视觉复验：流体根字号平滑伸缩（`16 → 16.39 → 17.68 → 19.41px`）、导入画布（`680 → 960px`）与三栏工作台（2K 下 `370 / 1700 / 490px`、内层阅读宽 `1126px`）比例舒展、`.reading` 滚动条全视口贴靠 `<main>` 右边界无悬空、`StepSvgViewer` 按已绘步骤动态收紧高度，且四视口均零横向溢出、零控制台报错。
 - **2026-12-27 (`P3-01` 后端有界自主权与零正则语义规划验收通过)**：独立 Review 全部 10 个后端新增/修改文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**422/422 通过**，含 `test_bounded_agency.py` 新增 70 项）。彻底删除 `planner.py` 全部自然语言正则，落地 9 类 `StudentTurnIntent` + `decline_visual` 单次联合语义规划与确定性 `align_plan()` 护栏裁决，`_DecisionFields` 严守前端 DTO 零破坏兼容，`redirect` 与 `SEEK_ANSWER` 裁剪上下文防泄底且对 `kp_states` 零副作用，`EXPLAIN_CONCEPT` / `FEYNMAN_RETELL` 提示词彻底净化动作边界。真实 `deepseek-flash` + Chrome 联调实测：首轮讲解无偷跑小练习、长句“请做一个可以调参的单个神经元交互实验，让我拖动权重和偏置看输出变化”直出零同源交互实验、跑题“聊电影”1 句温和桥接拉回且学习状态零变化。
+- **2026-12-27 (`M3-01A` 验收通过 — Phase 3 后端 1/3)**：独立 Review 全部 16 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**442/442 通过**，含 `test_remediation_stack.py` 新增 20 项）。迁移 `003_phase3_remediation_and_srs.sql` 无损升级、纯函数 `domain/remediation.py` 严格守住深度上限 5/防环/多跳祖先校验、`remediation_repo.py` 复用轮次短事务实现自动压栈与达标自动回弹（含提交前二次 `ready_to_return` 校验与 `mastery_paths.current_kp_id` 主线保护）、已掌握前置回溯需自 `pushed_at` 后独立正确评测方可回归、`/remediation/push|pop` 404/409/422 冲突隔离全部一次达标。

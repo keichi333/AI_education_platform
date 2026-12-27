@@ -78,6 +78,18 @@ def _mastered(points: Mapping[str, KnowledgePoint], states: States) -> set[str]:
     return {key for key, kp in points.items() if is_kp_mastered(kp, states[key])}
 
 
+def find_ancestor_prerequisites(kp_id: str, modules: Modules) -> list[str]:
+    points = _points(modules)
+    if kp_id not in points:
+        raise DAGValidationError("unknown_kp", kp_id)
+    order = topological_order(modules)
+    ancestors = set(points[kp_id].prerequisite_ids)
+    for key in reversed(order):
+        if key in ancestors:
+            ancestors.update(points[key].prerequisite_ids)
+    return [key for key in order if key in ancestors]
+
+
 def find_unmastered_prerequisites(
     kp_id: str, modules: Modules, kp_states: States
 ) -> list[str]:
