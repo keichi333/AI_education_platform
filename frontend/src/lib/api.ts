@@ -5,6 +5,11 @@ import type {
   SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
 } from "../types/tutor";
 
+export const peekQuiz = (quizId: string) =>
+  request<{ quiz_id: string; assistance_used: true }>(
+    `/quizzes/${encodeURIComponent(quizId)}/peek`, { method: "POST" },
+  );
+
 const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 export class ApiError extends Error {

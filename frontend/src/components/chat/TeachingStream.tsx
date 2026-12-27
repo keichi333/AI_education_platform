@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ChevronsRight } from "lucide-react";
-import type { InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
+import FeynmanRecallCard from "../feynman/FeynmanRecallCard";
+import FeynmanDiffView from "../feynman/FeynmanDiffView";
+import type { FeynmanDiffPayload, InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
 import StepSvgViewer from "../visuals/StepSvgViewer";
 import SandboxWidgetViewer from "../visuals/SandboxWidgetViewer";
 import type { Controller, Studio } from "../../lib/useStudio";
@@ -75,6 +77,9 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
   const following = useRef(true);
   const previousTop = useRef(0);
   const last = messages.at(-1);
+  const recall = data.session.interaction_state === "awaiting_retell" && active_quiz?.assessment_kind === "feynman"
+    ? active_quiz : null;
+  const promptIndex = recall ? messages.findIndex(m => m.id === recall.message_id) : -1;
   const cards = messages.flatMap(m => m.blocks.filter(b => b.type === "quiz_card"));
   const standalone = active_quiz && data.session.interaction_state === "awaiting_quiz" &&
     !cards.some(b => b.payload.quiz_id === active_quiz.quiz_id);
@@ -122,6 +127,20 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
     }
   }, [operation]);
 
+  const wasMasked = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (recall?.assistance_used && wasMasked.current === recall.quiz_id) {
+      const source = Array.from(stream.current!.querySelectorAll<HTMLElement>("article"))
+        .slice(0, promptIndex < 0 ? messages.length : promptIndex)
+        .findLast(el => el.dataset.kp === recall.kp_id && el.classList.contains("teacher"));
+      if (source) {
+        following.current = false;
+        source.scrollIntoView?.({ block: "start" });
+      }
+    }
+    wasMasked.current = recall && !recall.assistance_used ? recall.quiz_id : null;
+  }, [recall, promptIndex, messages.length]);
+
   useLayoutEffect(() => {
     if (!selection) return;
     const el = stream.current!;
@@ -148,13 +167,19 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
       previousTop.current = el.scrollTop;
     }}>
       <div ref={paper}>
-        {messages.map(m => <article key={m.id} data-kp={m.kp_id} data-message-id={m.id}
+        {messages.map((m, index) => <article key={m.id}
+          hidden={!!recall && !recall.assistance_used && m.role === "assistant" && m.kp_id === recall.kp_id &&
+            (promptIndex < 0 || index < promptIndex)} data-kp={m.kp_id} data-message-id={m.id}
           className={m.role === "user" ? "student" : "teacher"}>
           {m.decision && <Decision value={m.decision}/>}
           {m.content_md && <MarkdownMath content={m.content_md} isStreaming={m.status === "streaming"}
             messageId={m.id} blockId="body" />}
           {m.blocks.map(b => {
             if (b.schema_version !== 1) return null;
+            if (b.type === "feynman_diff") {
+              return <FeynmanDiffView key={b.block_id} messageId={m.id} blockId={b.block_id}
+                payload={b.payload as unknown as FeynmanDiffPayload}/>;
+            }
             if (b.type === "step_svg") {
               return <StepSvgViewer key={b.block_id} messageId={m.id} blockId={b.block_id}
                 payload={b.payload as unknown as StepSvgPayload}/>;
@@ -167,6 +192,7 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
                   ? onOpenBranchFromWidget : undefined}/>;
             }
             if (b.type !== "quiz_card") return null;
+            if (b.payload.assessment_kind === "feynman") return null;
             const quiz = active_quiz && b.payload.quiz_id === active_quiz.quiz_id
               ? active_quiz : b.payload as unknown as QuizCardPublic;
             return <QuizCard key={b.block_id} quiz={quiz} blockId={b.block_id} messageId={m.id}
@@ -178,6 +204,7 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
             </div>}
           {["aborted","failed"].includes(m.status) && <small>本轮未完成</small>}
         </article>)}
+        {recall && <FeynmanRecallCard quiz={recall} controller={controller}/>}
         {standalone && <QuizCard key={active_quiz.quiz_id} quiz={active_quiz} blockId={active_quiz.quiz_id}
           messageId={active_quiz.message_id ?? active_quiz.quiz_id} controller={controller} canContinue={false}/>}
         {busy && !pendingBlock && !error && operation !== "select" && <div className="loading-line" role="progressbar" aria-label="处理中" />}

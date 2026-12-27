@@ -92,7 +92,9 @@ const bridge = String.raw`
 `;
 
 export function buildFrameContent(payload: InteractiveWidgetPayload): string {
-  const code = [payload.js_functions, payload.js_init].join("\n;\n").replace(/<\/script/gi, "<\\/script");
+  // Keep generated helpers local, even if one is also named renderFormula.
+  const code = ["(() => {", payload.js_functions, ";", payload.js_init, "})();"]
+    .join("\n").replace(/<\/script/gi, "<\\/script");
   const css = payload.css.replace(/<\/style/gi, "<\\/style");
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">

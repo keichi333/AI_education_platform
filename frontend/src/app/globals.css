@@ -212,6 +212,27 @@ progress::-webkit-progress-value { background: var(--status-mastered); transitio
 .reading > div { padding: 24px 4px; }
 .teacher { margin-bottom: 24px; }
 
+.recall-card {
+  border-block: 1px solid var(--border-hairline); padding: 20px 0; margin-block: 20px;
+}
+.recall-card h3, .feynman-diff h3 { color: var(--accent-primary); }
+.recall-card p, .feynman-diff p { margin-block: 6px 12px; color: var(--ink-secondary); }
+.recall-card small { color: #84541a; font-size: 14px; }
+.feynman-diff { container-type: inline-size; padding: 20px; overflow-wrap: anywhere; }
+.model-points { display: flex; gap: 16px; margin-block: 6px; font-size: 14px; }
+.model-points strong { flex: none; color: var(--accent-primary); font-weight: 500; }
+.model-grid { display: grid; gap: 16px; margin-top: 18px; border-top: 1px solid var(--border-hairline); padding-top: 16px; }
+.model-grid figure { min-width: 0; }
+.model-grid figcaption { color: var(--ink-secondary); font-size: 14px; text-align: center; margin-bottom: 12px; }
+.model-picture svg { display: block; width: 100%; height: auto; user-select: text; }
+.model-grid[data-expanded=true] { grid-template-columns: minmax(0, 1fr); }
+.model-grid[data-expanded=true] figure { width: 100%; }
+.model-grid[data-expanded=true] .model-picture { overflow-x: auto; }
+.model-grid[data-expanded=true] svg { min-width: 800px; }
+@container (min-width: 560px) {
+  .model-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .model-grid figure:only-child { grid-column: 1 / -1; width: 78%; justify-self: center; }
+}
 .visual-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);

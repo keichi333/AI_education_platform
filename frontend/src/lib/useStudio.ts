@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getPath, getSessionMessages, requestQuizHint, selectKp, submitQuiz } from "./api";
+import { getPath, getSessionMessages, peekQuiz, requestQuizHint, selectKp, submitQuiz } from "./api";
 import { streamThread, type PendingBlock } from "./streamThread";
 import type {
   ChatMessagePublic, IngestResponse, KPStatePublic, PathSnapshot, QuizCardPublic, QuizSubmission,
@@ -11,7 +11,7 @@ import type {
 export type Studio = PathSnapshot & { messages: ChatMessagePublic[] };
 export type Turn = { intent: "start" | "continue" } |
   { intent: "message"; content: string; action_hint?: TeachingAction };
-type Operation = "sync" | "turn" | "select" | "hint" | "grade";
+type Operation = "sync" | "turn" | "select" | "hint" | "peek" | "grade";
 
 // A branch may resolve while a main-thread snapshot is in flight.
 function latestStates(previous: Studio | undefined, incoming: KPStatePublic[]) {
@@ -136,6 +136,17 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
     });
   }
 
+  function peek(quiz: QuizCardPublic) {
+    if (quiz.assistance_used || data?.active_quiz?.quiz_id !== quiz.quiz_id ||
+        data.session.interaction_state !== "awaiting_retell" || quiz.assessment_kind !== "feynman") return;
+    return run("peek", async signal => {
+      const result = await peekQuiz(quiz.quiz_id);
+      if (result.quiz_id !== quiz.quiz_id || !result.assistance_used) throw new Error("未能确认查看记录");
+      if (!signal.aborted) setData(prev => prev?.active_quiz?.quiz_id === quiz.quiz_id
+        ? updateQuiz(prev, { ...prev.active_quiz, assistance_used: true }) : prev);
+    });
+  }
+
   function hint(quiz: QuizCardPublic) {
     return run("hint", async signal => {
       const result = await requestQuizHint(quiz.quiz_id);
@@ -164,7 +175,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
   }
 
   return { data, operation, selection, pendingBlock, busy: !!operation || waiting, error, sync, select,
-    send, hint, grade, mergeBranchState };
+    send, hint, peek, grade, mergeBranchState };
 }
 
 export type Controller = ReturnType<typeof useStudio>;

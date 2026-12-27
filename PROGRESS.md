@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 2 前端收官冲刺（M2-02B 划选旁问分支与原位回归已验收提交，前端 37 项 / 后端 352 项全绿；下一张派发 Phase 2 最终收官工单 M2-03B 费曼隐去原文复述、双图对照与全栈验收）`
+- **当前阶段**：`Phase 2 正式收官！（六张工单 M2-01A/02A/03A + M2-01B/02B/03B 全部验收提交，后端 352 项 + 前端 43 项测试全绿，Phase 2 十项真实浏览器全栈验收 10/10 通过；下一步规划 Phase 3 与演示级抛光）`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -49,7 +49,7 @@
 | `M2-03A` | 后端 3/3：费曼偷看 `/peek` 防作弊、双图对照生成校验与质性闭环（Phase 2 后端收官） | Codex | [M2-03A](docs/tasks/M2-03A-backend-feynman-dual-diagram.md) | `[x]` | `M2-02A`（Phase 2 后端收官） |
 | `M2-01B` | 前端 1/3：`StepSvgViewer`（单 SVG 分步显隐）与 `SandboxWidgetViewer`（Websandbox + KaTeX + 遥测） | Codex | [M2-01B](docs/tasks/M2-01B-frontend-step-svg-and-websandbox.md) | `[x]` | `M2-03A` |
 | `M2-02B` | 前端 2/3：跨 HTML/KaTeX/SVG 复合划选锚定、右栏卡片⇄全页嵌套与原位高亮回归 | Codex | [M2-02B](docs/tasks/M2-02B-frontend-selection-branching-and-return.md) | `[x]` | `M2-01B`, `M2-02A` |
-| `M2-03B` | 前端 3/3：费曼隐去原文回忆模式、双图对照视图与 Phase 2 真实浏览器端到端验收 | Executor | [M2-03B](docs/tasks/M2-03B-frontend-feynman-and-phase2-e2e.md) | `[ ]` | `M2-02B`, `M2-03A`（**下一张派发 / Phase 2 收官**） |
+| `M2-03B` | 前端 3/3：费曼隐去原文回忆模式、双图对照视图与 Phase 2 真实浏览器端到端验收 | Codex | [M2-03B](docs/tasks/M2-03B-frontend-feynman-and-phase2-e2e.md) | `[x]` | `M2-02B`, `M2-03A`（Phase 2 收官） |
 
 ### Phase 3：智能进阶与科研可观测（Phase 2 验收后细化工单）
 | 规划项 | 核心内容 | 状态 |
@@ -84,11 +84,11 @@
 - [x] 3. `interactive_widget` 在零同源 Websandbox 内滑块实时联动 KaTeX 公式，零预制硬编码，支持导出独立 HTML。
 - [x] 4. 实验滑块遥测节流落库 `behavior_signal`，不虚假提升掌握度。
 - [x] 5. 划选正文/KaTeX/SVG 发起右栏旁问卡片，并可升格全页继续多层嵌套。
-- [ ] 6. 交互实验支持「带当前参数快照发起旁问」（单测与契约已通过，真实浏览器实验联动留待 `M2-03B` 收官联调同验）。
+- [x] 6. 交互实验支持「带当前参数快照发起旁问」。（真实浏览器 `w1=1.5, w2=2, b=2.5` 调参同步后发起旁问、引用参数并结案回流通过）
 - [x] 7. 旁问上下文严格隔离，不污染主线 `interaction_state`、待完成测验或讲解计数。
 - [x] 8. 点击「懂了，回主线」提炼 `BranchTakeaway` 回流记忆与活跃误解，并精准滚回锚点高亮闪烁。
-- [ ] 9. 费曼复述默认隐去原讲解（偷看调 `/peek` 记受助），生成双图对照并接入 `qualitative_verified` 闭环。
-- [ ] 10. Phase 1 全部既有测试 + Phase 2 新增测试全绿，真实浏览器结合 `deepseek-flash` 全套闭环通过。
+- [x] 9. 费曼复述默认隐去原讲解（偷看调 `/peek` 记受助），生成双图对照并接入 `qualitative_verified` 闭环。（实测独立复述生成双图并排/缩放/图内划选，偷看 `/peek` 刷新持久化且仅计受助练习）
+- [x] 10. Phase 1 全部既有测试 + Phase 2 新增测试全绿，真实浏览器结合 `deepseek-flash` 全套闭环通过。（后端 352/352 + 前端 43/43 + 真实浏览器零报错全通）
 
 ---
 
@@ -111,3 +111,4 @@
 - **2026-12-26 (`M2-03A` 验收通过 — Phase 2 后端收官)**：独立 Review 全部 10 个新增/修改文件并复跑 `ruff` 全绿、`pytest` 352/352 通过（含新增 21 项）。`mark_retell_peeked()` 串行防作弊、`feynman_diagram.py` 同 `viewBox` 双图校验、无损降级、`turn_repo._replay()` 与 `branch_repo` 均支持 `feynman_diff`。指挥官额外执行真实 `deepseek-flash` 离线库外实测，`step_svg`（4.85s）、`interactive_widget`（8.26s，含 `renderFormula` 与 `tutorBridge`）、`branch_summarizer`（0.86s）与 `feynman_diff`（`partial` 5.84s 双图 / `correct` 3.02s 单图）5/5 全部一次通过校验！
 - **2026-12-26 (`M2-01B` 验收通过)**：独立 Review 全部 13 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（26/26）与 `pnpm build` 全绿。私有 DOMPurify SVG 净化与 ID 隔离、`StepSvgViewer` 分步显隐与内联 DOM 锚点、零同源 `@jetbrains/websandbox` + KaTeX `WeakMap` 退化 + 2s 节流遥测与独立沙盒 HTML 导出、以及 `block_start` / `content_block` 流式渲染均一次达标，且真实浏览器已验证沙盒隔离、KaTeX 与 RPC 回传。
 - **2026-12-27 (`M2-02B` 验收通过)**：独立 Review 全部 18 个新增/修改前端文件并结合真实 `deepseek-flash` 完成两轮浏览器端到端联调与视觉巡检。首轮实测发现跨 KaTeX 划选捕获隐藏 `<math>` 导致符号三倍重复，Codex 在 `textAnchor.ts` 统一采用可见文本节点坐标空间修复并补测后，复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（37/37）与 `pnpm build` 全绿；二轮真实浏览器跨双 KaTeX 公式（`$\hat{y}$`、`$y$`）实测零重复、`math .branch-mark` 为 0、SVG `<tspan>` 划选与分步回跳展开、右栏卡片⇄全页二级嵌套、`/resolve` 提炼回流与 `.branch-flash` 原位高亮、主线测验草稿隔离及 1100px 窄屏抽屉全部达标。备忘：`M2-03B` 收官联调时同步完成真实浏览器 `interactive_widget` 带参旁问验证。
+- **2026-12-27 (`M2-03B` 验收通过 — Phase 2 正式收官)**：独立 Review 全部 10 个新增/修改前端文件并复跑全量校验（前端 `tsc` 0 错、`vitest` 43/43、`build` 成功；后端 `ruff` 全绿、`pytest` 352/352）。`FeynmanRecallCard` 精准遮罩同 KP 先前讲解并在 `/peek` 成功后自动回滚聚焦，`FeynmanDiffView` 实现双图并排/单图居中/独立 ID 隔离/缩放保锚与图内 `<tspan>` 划选，`frameContent.ts` 以 IIFE 隔离生成脚本修复全局 `renderFormula` 同名覆盖冲突。指挥官独立开展真实 `deepseek-flash` + Chrome 全栈复验，实测零同源沙盒调参+公式联动+遥测+带参旁问、费曼隐去原文+双图对照+图内划选、`/peek` 刷新持久化且不虚假点亮质性通关全部通过，Phase 2 十项验收标准 100% 达标！后续可优化项（纳入 Phase 3 / 体验抛光）：放宽后端 `planner.py` 实验快捷正则、为掌握标准与费曼摘要补轻量行内公式渲染。

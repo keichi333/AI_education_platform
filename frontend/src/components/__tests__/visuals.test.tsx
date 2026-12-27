@@ -81,6 +81,28 @@ it("installs CSP, import map, academic theme, measurement, error and RPC bridges
   expect(exported.querySelector("iframe")?.srcdoc).toBe(frame);
 });
 
+it("keeps generated renderFormula helpers from replacing the global formula bridge", () => {
+  const frame = buildFrameContent({ ...widget,
+    js_functions: "function renderFormula() { window.renderFormula(null, 'x'); }",
+    js_init: "renderFormula();",
+  });
+  const doc = new DOMParser().parseFromString(frame, "text/html");
+  const script = doc.body.querySelector("script")!.textContent!;
+  const bridge = vi.fn();
+  // Execute only the static test fixture in an isolated jsdom window.
+  const iframe = document.createElement("iframe");
+  document.body.appendChild(iframe);
+  try {
+    const scope = iframe.contentWindow! as Window & typeof globalThis & { renderFormula: typeof bridge };
+    scope.renderFormula = bridge;
+    scope.eval(script);
+    expect(bridge).toHaveBeenCalledWith(null, "x");
+    expect(scope.renderFormula).toBe(bridge);
+  } finally {
+    iframe.remove();
+  }
+});
+
 it("bounds resize reports by frame source, throttles telemetry, and opens only on explicit user action", async () => {
   const iframe = document.createElement("iframe");
   const destroy = vi.fn();

@@ -187,7 +187,10 @@ async function ask(n: number) {
   const card = within(document.querySelector(".branch-card, .branch-full") as HTMLElement);
   fireEvent.change(card.getByLabelText("旁问内容"), { target: { value: "疑问" + n } });
   fireEvent.click(card.getByLabelText("发送旁问"));
-  return card.findByText("解答" + n);
+  const reply = await card.findByText("解答" + n);
+  // Streaming text can paint before the done event enables selection.
+  await waitFor(() => expect(card.queryByRole("progressbar")).toBeNull());
+  return reply;
 }
 
 it("keeps the quiz draft, opens a compact branch, nests in full view and merges back to each source", async () => {
