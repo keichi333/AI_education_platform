@@ -1,5 +1,5 @@
 import type {
-  BranchPublic, CreateBranchRequest, ResolveBranchResponse,
+  BranchPublic, CreateBranchRequest, ResolveBranchResponse, SessionAnalyticsPublic,
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
   QuizHint, QuizResult, QuizSubmission, ReviewQueueResponse, Sample, SelectKpRequest,
   PushRemediationRequest, SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
@@ -51,6 +51,39 @@ export const ingestCourse = (payload: IngestRequest | FormData) =>
 
 export const getPath = (pathId: string) =>
   request<PathSnapshot>(`/paths/${encodeURIComponent(pathId)}`);
+
+export const getSessionAnalytics = (sessionId: string) =>
+  request<SessionAnalyticsPublic>(`/sessions/${encodeURIComponent(sessionId)}/analytics`);
+
+function exportName(header: string, fallback: string) {
+  const encoded = /filename\*\s*=\s*UTF-8'[^']*'([^;]+)/i.exec(header)?.[1];
+  const plain = /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(header);
+  let name = plain?.[1] ?? plain?.[2] ?? fallback;
+  if (encoded) {
+    try { name = decodeURIComponent(encoded); } catch { /* Keep the ASCII filename. */ }
+  }
+  return name.trim().split(/[\\/]/).pop() || fallback;
+}
+
+export async function downloadSessionExport(sessionId: string, format: "json" | "csv") {
+  try {
+    const response = await apiFetch(`/sessions/${encodeURIComponent(sessionId)}/export?format=${format}`);
+    const link = document.createElement("a");
+    link.download = exportName(response.headers.get("Content-Disposition") ?? "",
+      `tutor-session-${sessionId.slice(0, 8)}.${format}`);
+    const url = URL.createObjectURL(await response.blob());
+    try {
+      link.href = url;
+      document.body.append(link);
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+  } catch (cause) {
+    throw new Error(`导出 ${format.toUpperCase()} 失败，请稍后重试。`, { cause });
+  }
+}
 
 export const getReviewQueue = (pathId: string) =>
   request<ReviewQueueResponse>(`/paths/${encodeURIComponent(pathId)}/review-queue`);

@@ -103,6 +103,79 @@ export interface MisconceptionItem {
   detected_at: string;
 }
 
+export interface AnalyticsSummaryPublic {
+  total_turns: number;
+  completed_turns: number;
+  total_llm_calls: number;
+  total_retries: number;
+  median_first_token_ms: number | null;
+  median_duration_ms: number | null;
+  independent_attempts: number;
+  independent_successes: number;
+  independent_success_rate: number;
+  assisted_attempts: number;
+  branch_count: number;
+  resolved_branch_count: number;
+  remediation_push_count: number;
+  remediation_pop_count: number;
+  due_review_count: number;
+}
+
+export interface AnalyticsDistributionsPublic {
+  decision_sources: Record<string, number>;
+  actions: Record<string, number>;
+  student_intents: Record<string, number>;
+  visual_modes: Record<string, number>;
+}
+
+export interface TurnAuditPublic {
+  seq: number;
+  turn_id: string;
+  thread_id: string;
+  kp_id: string | null;
+  kp_name: string | null;
+  intent: "start" | "continue" | "message";
+  action: TeachingAction | null;
+  decision_source: DecisionSource | null;
+  student_intent: "ask_explain" | "request_visual" | "request_widget" | "request_practice" |
+    "request_retell" | "ready_to_advance" | "off_topic" | "seek_answer" | "continue_lesson" | "unknown";
+  visual_mode: VisualMode | null;
+  target_difficulty: DifficultyLevel | null;
+  scaffolding_level: ScaffoldingLevel | null;
+  first_token_ms: number | null;
+  total_duration_ms: number | null;
+  llm_call_count: number;
+  retry_count: number;
+  status: "running" | "completed" | "failed" | "aborted";
+  created_at: string;
+}
+
+export interface KPSnapshotAnalyticsPublic {
+  kp_id: string;
+  name: string;
+  type: KnowledgeType;
+  learning_stage: LearningStage;
+  mastery_score: number;
+  qualitative_verified: boolean;
+  independent_attempts: number;
+  assisted_attempts: number;
+  active_misconception_count: number;
+  retrievability: number | null;
+  is_due: boolean;
+}
+
+export interface SessionAnalyticsPublic {
+  session_id: string;
+  path_id: string;
+  course_title: string;
+  learner_level: LearnerLevel;
+  path_progress_pct: number;
+  summary: AnalyticsSummaryPublic;
+  distributions: AnalyticsDistributionsPublic;
+  turn_timeline: TurnAuditPublic[];
+  kp_snapshots: KPSnapshotAnalyticsPublic[];
+}
+
 export interface RetentionPublic {
   stability_days: number;
   difficulty: number;

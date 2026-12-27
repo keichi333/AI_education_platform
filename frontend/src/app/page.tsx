@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { StudioShell } from "../components/layout/StudioShell";
 import CourseIngestView from "../components/ingest/CourseIngestView";
+import ObservabilityModal from "../components/analytics/ObservabilityModal";
 import MasteryPathSidebar from "../components/mastery-path/MasteryPathSidebar";
 import LearnerStatusPanel from "../components/status/LearnerStatusPanel";
 import BranchRailCard, { type Remediation } from "../components/branching/BranchRailCard";
@@ -70,6 +71,7 @@ function Workspace({ pathId, initial, home }: Route & { home: () => void }) {
   } : undefined;
   return <StudioShell rightCommand={model.drawer}
     connection={<div className="flex items-center gap-4">
+      <ObservabilityModal sessionId={data.session.id} />
       <button className="link" onClick={home}>切换课程</button>
       <div className="hidden sm:block"><Connection /></div>
     </div>}
