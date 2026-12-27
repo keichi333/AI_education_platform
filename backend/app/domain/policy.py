@@ -43,6 +43,15 @@ def branch_constraints() -> PolicyConstraints:
     )
 
 
+def redirect_constraints() -> PolicyConstraints:
+    """Use the explanation label only as a non-teaching bridge, even at the cap."""
+    return PolicyConstraints(
+        allowed_actions=[Action.EXPLAIN_CONCEPT],
+        recommended_action=Action.EXPLAIN_CONCEPT,
+        mandatory_guidance=["只做简短拉回，不展开教学或检验。"],
+    )
+
+
 def review_constraints() -> PolicyConstraints:
     """After completion, allow review without reopening the teaching loop."""
     return PolicyConstraints(

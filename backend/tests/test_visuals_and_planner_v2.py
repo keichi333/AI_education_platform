@@ -9,8 +9,10 @@ from test_closed_loop_api import choice_quiz, create_env, ingest_course, post_tu
 from app.domain.models import (
     ContentBlockEnvelope,
     InteractiveWidgetPayload,
+    PolicyConstraints,
     StepSvgPayload,
 )
+from app.domain.models import StudentTurnIntent as I
 from app.domain.models import TeachingAction as A
 from app.domain.models import VisualMode as V
 from app.domain.visuals import (
@@ -18,7 +20,7 @@ from app.domain.visuals import (
     validate_svg_markup,
     validate_widget_payload,
 )
-from app.engine.planner import route_visual
+from app.engine.planner import align_plan
 from app.storage import migrations
 from app.storage.database import connect_database
 
@@ -213,19 +215,21 @@ def test_both_diff_diagrams_checked():
 
 @pytest.mark.parametrize("action", list(A))
 def test_hard_visual_rules(action):
+    rules = PolicyConstraints(allowed_actions=[action], recommended_action=action)
     for mode in ("clarify", "deferred", "completed"):
         assert (
-            route_visual(action, V.INTERACTIVE_WIDGET, mode, "请做交互实验", False)
+            align_plan(
+                rules, I.REQUEST_WIDGET, action, V.INTERACTIVE_WIDGET, mode=mode
+            ).visual_mode
             == V.NONE
         )
     for visual in (V.STEP_SVG, V.INTERACTIVE_WIDGET):
         expected = (
             visual if action in (A.EXPLAIN_CONCEPT, A.REMEDIATE_PREREQ) else V.NONE
         )
-        assert route_visual(action, visual, "teach", "", False) == expected
-    assert (
-        route_visual(A.EXPLAIN_CONCEPT, V.NONE, "review", "请画图", True) == V.STEP_SVG
-    )
+        assert (
+            align_plan(rules, I.CONTINUE_LESSON, action, visual).visual_mode == expected
+        )
 
 
 def plan(mode):
@@ -318,7 +322,8 @@ async def test_widget_cooldown_and_explicit_override(explicit):
         env.fake.json_outputs = [
             plan("interactive_widget"),
             WIDGET,
-            plan("interactive_widget"),
+            plan("interactive_widget")
+            | {"student_intent": "request_widget" if explicit else "ask_explain"},
             WIDGET,
         ]
         await post_turn(env.client, sid, request_id="one")
@@ -361,8 +366,9 @@ async def test_quiz_keeps_action_but_drops_visual():
 async def test_cancel_while_visual_is_generating():
     async with create_env() as env:
         sid = (await ingest_course(env.client))["session"]["id"]
+        env.fake.json_outputs = [plan("none") | {"student_intent": "request_visual"}]
         stream = env.app.state.orchestrator.run_teaching_turn(
-            sid, "draw", "message", "请画图", action_hint=A.EXPLAIN_CONCEPT
+            sid, "draw", "message", "请画图"
         )
         for name in ("turn_started", "planning", "token", "token", "block_start"):
             assert (await anext(stream)).event == name

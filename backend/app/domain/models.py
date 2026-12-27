@@ -97,6 +97,18 @@ class ErrorType(StrEnum):
     METACOGNITIVE = "metacognitive"
 
 
+class StudentTurnIntent(StrEnum):
+    ASK_EXPLAIN = "ask_explain"
+    REQUEST_VISUAL = "request_visual"
+    REQUEST_WIDGET = "request_widget"
+    REQUEST_PRACTICE = "request_practice"
+    REQUEST_RETELL = "request_retell"
+    READY_TO_ADVANCE = "ready_to_advance"
+    OFF_TOPIC = "off_topic"
+    SEEK_ANSWER = "seek_answer"
+    CONTINUE_LESSON = "continue_lesson"
+
+
 class UserIntent(StrEnum):
     ANSWER = "answer"
     ASK_CLARIFICATION = "ask_clarification"
@@ -524,12 +536,18 @@ class ContentBlockEnvelope(Model):
         return self
 
 
-class PedagogicalDecision(Model):
+class _DecisionFields(Model):
     action: TeachingAction
     target_difficulty: DifficultyLevel = DifficultyLevel.EASY
     visual_mode: VisualMode = VisualMode.NONE
     scaffolding_level: ScaffoldingLevel
     rationale: str
+
+
+class PedagogicalDecision(_DecisionFields):
+    scaffolding_level: ScaffoldingLevel = ScaffoldingLevel.MEDIUM
+    student_intent: StudentTurnIntent = StudentTurnIntent.CONTINUE_LESSON
+    decline_visual: bool = False
 
     def to_public(
         self,
@@ -539,7 +557,7 @@ class PedagogicalDecision(Model):
         allowed_actions: list[TeachingAction],
     ) -> "PublicDecisionSummary":
         return PublicDecisionSummary(
-            **self.model_dump(),
+            **self.model_dump(include=set(_DecisionFields.model_fields)),
             turn_id=turn_id,
             kp_id=kp_id,
             decision_source=decision_source,
@@ -547,7 +565,7 @@ class PedagogicalDecision(Model):
         )
 
 
-class PublicDecisionSummary(PedagogicalDecision):
+class PublicDecisionSummary(_DecisionFields):
     turn_id: Identifier
     kp_id: Identifier
     decision_source: DecisionSource

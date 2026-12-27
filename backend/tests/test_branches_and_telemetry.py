@@ -61,6 +61,8 @@ async def branch(env, parent="main", mid=None, status=200, **changes):
 
 
 async def ask(env, bid, question="解释一下", status=200, **kwargs):
+    if status == 200 and not kwargs.get("compact") and not env.fake.json_outputs:
+        env.fake.json_outputs = [{"visual_mode": "none"}]
     reply = await env.client.post(
         env.base + "/turn",
         json={
@@ -194,13 +196,25 @@ async def test_pending_main_is_untouched(env, action, waiting):
 
 async def test_branch_svg(env):
     bid = (await branch(env))["id"]
-    env.fake.json_outputs = [STEP]
+    env.fake.json_outputs = [{"visual_mode": "step_svg"}, STEP]
     events = await ask(env, bid, "请画一个流程图")
+    assert env.fake.json_calls[-2]["max_tokens"] == 96
     assert [n for n, _ in events][-3:] == ["block_start", "content_block", "done"]
     block = events[-2][1]["block"]
     assert block["type"] == "step_svg"
     assert (await messages(env, bid))["messages"][-1]["blocks"] == [block]
     assert len((await messages(env))["messages"]) == 1
+
+
+@pytest.mark.parametrize("compact", [True, False])
+async def test_branch_visual_fallback_and_compact_fast_path(env, compact):
+    bid = (await branch(env))["id"]
+    count = len(env.fake.json_calls)
+    env.fake.json_outputs = [TimeoutError()]
+    events = await ask(env, bid, "请配图", compact=compact)
+    assert events[-1][0] == "done"
+    assert events[1][1]["decision"]["visual_mode"] == "none"
+    assert len(env.fake.json_calls) == count + (0 if compact else 1)
 
 
 async def test_thread_locks_and_abort(env):
@@ -338,7 +352,7 @@ async def test_no_stale_merge(env):
     task = asyncio.create_task(env.client.post(env.base + f"/branches/{bid}/resolve"))
     try:
         await asyncio.wait_for(started.wait(), 2)
-        await ask(env, bid, "补充问题")
+        await ask(env, bid, "补充问题", compact=True)
     finally:
         resume.set()
     assert (await task).status_code == 409

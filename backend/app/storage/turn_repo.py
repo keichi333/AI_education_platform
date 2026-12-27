@@ -168,6 +168,8 @@ class Turn:
     model: str | None = None
     phase: str = "eval"
     mode: str = "teach"
+    student_intent: str | None = None
+    override_guidance: str | None = None
     next_id: str | None = None
     compact: bool = False
 
@@ -432,6 +434,7 @@ async def _record_action(conn, turn, data):
             payload={
                 "action": action,
                 "mode": turn.mode,
+                "student_intent": turn.student_intent,
                 "decision_source": turn.decision.decision_source,
             },
         ),

@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 2 已正式收官；当前并行派发两张高价值体验优化工单：前端 P3-00（多分辨率流体字号与宽屏/笔记本自适应排版）+ 后端 P3-01（有界自主权与零正则联合语义意图规划）`
+- **当前阶段**：`Phase 3 体验与智能基线双收官（P3-00 多屏流体排版与 P3-01 有界自主权/零正则语义规划全部验收通过；后端 422 项 + 前端 43 项测试全绿，四视口与真实 deepseek-flash 全通；待择机推进 M3-01/M3-02/M3-03）`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -54,8 +54,8 @@
 ### Phase 3：体验升级、智能进阶与科研可观测
 | 规划项 | 核心内容 | 状态 |
 |---|---|---|
-| `P3-00` | 前端体验：多分辨率流体字号与宽屏/笔记本全尺寸自适应排版升级（[P3-00](docs/tasks/P3-00-responsive-typography-and-widescreen-layout.md)） | `[ ]` **当前派发（仅 `frontend/`）** |
-| `P3-01` | 后端智能：有界自主权（Bounded Agency）与零正则联合语义意图规划升级（[P3-01](docs/tasks/P3-01-bounded-agency-and-semantic-intent-planning.md)） | `[ ]` **当前派发（仅 `backend/`）** |
+| `P3-00` | 前端体验：多分辨率流体字号与宽屏/笔记本全尺寸自适应排版升级（[P3-00](docs/tasks/P3-00-responsive-typography-and-widescreen-layout.md)） | `[x]` 已验收（代码提交 `d0daaa5`） |
+| `P3-01` | 后端智能：有界自主权（Bounded Agency）与零正则联合语义意图规划升级（[P3-01](docs/tasks/P3-01-bounded-agency-and-semantic-intent-planning.md)） | `[x]` 已验收提交 |
 | `M3-01` | DAG 自动前置回溯补学分支（后置卡壳自动拉起前置补学并回归） | `[ ]` 待规划 |
 | `M3-02` | SRS 间隔复习调度器（移植 `DeepTutor/scheduler.py`，掌握与遗忘解耦） | `[ ]` 待规划 |
 | `M3-03` | 教学规划决策可观测面板 & 交互日志导出（用于汇报/学术实验） | `[ ]` 待规划 |
@@ -114,3 +114,5 @@
 - **2026-12-26 (`M2-01B` 验收通过)**：独立 Review 全部 13 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（26/26）与 `pnpm build` 全绿。私有 DOMPurify SVG 净化与 ID 隔离、`StepSvgViewer` 分步显隐与内联 DOM 锚点、零同源 `@jetbrains/websandbox` + KaTeX `WeakMap` 退化 + 2s 节流遥测与独立沙盒 HTML 导出、以及 `block_start` / `content_block` 流式渲染均一次达标，且真实浏览器已验证沙盒隔离、KaTeX 与 RPC 回传。
 - **2026-12-27 (`M2-02B` 验收通过)**：独立 Review 全部 18 个新增/修改前端文件并结合真实 `deepseek-flash` 完成两轮浏览器端到端联调与视觉巡检。首轮实测发现跨 KaTeX 划选捕获隐藏 `<math>` 导致符号三倍重复，Codex 在 `textAnchor.ts` 统一采用可见文本节点坐标空间修复并补测后，复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（37/37）与 `pnpm build` 全绿；二轮真实浏览器跨双 KaTeX 公式（`$\hat{y}$`、`$y$`）实测零重复、`math .branch-mark` 为 0、SVG `<tspan>` 划选与分步回跳展开、右栏卡片⇄全页二级嵌套、`/resolve` 提炼回流与 `.branch-flash` 原位高亮、主线测验草稿隔离及 1100px 窄屏抽屉全部达标。备忘：`M2-03B` 收官联调时同步完成真实浏览器 `interactive_widget` 带参旁问验证。
 - **2026-12-27 (`M2-03B` 验收通过 — Phase 2 正式收官)**：独立 Review 全部 10 个新增/修改前端文件并复跑全量校验（前端 `tsc` 0 错、`vitest` 43/43、`build` 成功；后端 `ruff` 全绿、`pytest` 352/352）。`FeynmanRecallCard` 精准遮罩同 KP 先前讲解并在 `/peek` 成功后自动回滚聚焦，`FeynmanDiffView` 实现双图并排/单图居中/独立 ID 隔离/缩放保锚与图内 `<tspan>` 划选，`frameContent.ts` 以 IIFE 隔离生成脚本修复全局 `renderFormula` 同名覆盖冲突。指挥官独立开展真实 `deepseek-flash` + Chrome 全栈复验，实测零同源沙盒调参+公式联动+遥测+带参旁问、费曼隐去原文+双图对照+图内划选、`/peek` 刷新持久化且不虚假点亮质性通关全部通过，Phase 2 十项验收标准 100% 达标！后续可优化项（纳入 Phase 3 / 体验抛光）：放宽后端 `planner.py` 实验快捷正则、为掌握标准与费曼摘要补轻量行内公式渲染。
+- **2026-12-27 (`P3-00` 前端多屏流体排版验收通过)**：独立 Review 提交 `d0daaa5` 涉及的全部 8 个前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（43/43）与 `pnpm build` 全绿，同时完成 `1280×800` / `1440×900` / `1920×1080` / `2560×1440` 四视口真实浏览器视觉复验：流体根字号平滑伸缩（`16 → 16.39 → 17.68 → 19.41px`）、导入画布（`680 → 960px`）与三栏工作台（2K 下 `370 / 1700 / 490px`、内层阅读宽 `1126px`）比例舒展、`.reading` 滚动条全视口贴靠 `<main>` 右边界无悬空、`StepSvgViewer` 按已绘步骤动态收紧高度，且四视口均零横向溢出、零控制台报错。
+- **2026-12-27 (`P3-01` 后端有界自主权与零正则语义规划验收通过)**：独立 Review 全部 10 个后端新增/修改文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**422/422 通过**，含 `test_bounded_agency.py` 新增 70 项）。彻底删除 `planner.py` 全部自然语言正则，落地 9 类 `StudentTurnIntent` + `decline_visual` 单次联合语义规划与确定性 `align_plan()` 护栏裁决，`_DecisionFields` 严守前端 DTO 零破坏兼容，`redirect` 与 `SEEK_ANSWER` 裁剪上下文防泄底且对 `kp_states` 零副作用，`EXPLAIN_CONCEPT` / `FEYNMAN_RETELL` 提示词彻底净化动作边界。真实 `deepseek-flash` + Chrome 联调实测：首轮讲解无偷跑小练习、长句“请做一个可以调参的单个神经元交互实验，让我拖动权重和偏置看输出变化”直出零同源交互实验、跑题“聊电影”1 句温和桥接拉回且学习状态零变化。

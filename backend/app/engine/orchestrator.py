@@ -14,12 +14,13 @@ from app.domain.dag import find_unmastered_prerequisites
 from app.domain.models import (
     AssessmentKind,
     DecisionSource,
+    StudentTurnIntent,
     UserIntent,
     Verdict,
     VisualMode,
 )
 from app.domain.models import TeachingAction as A
-from app.domain.policy import review_constraints, select_next_kp
+from app.domain.policy import redirect_constraints, review_constraints, select_next_kp
 from app.engine import executor, planner, prompts
 from app.engine.evaluator import Evaluator, _safe_hint
 from app.engine.feynman_diagram import generate_feynman_diff
@@ -143,7 +144,8 @@ class TeachingOrchestrator:
             context = await self.memory.build_branch_context(
                 turn.session_id, turn.path_id, turn.thread_id
             )
-            turn.decision = planner.plan_branch(
+            turn.decision = await planner.plan_branch(
+                _Meter(self.planner_client, turn),
                 turn.id,
                 turn.kp_id,
                 content if turn.intent == "message" else "",
@@ -209,7 +211,7 @@ class TeachingOrchestrator:
             summary = ctx.planner_summary
             context = ctx.executor_context
 
-        turn.decision = await planner.plan(
+        result = await planner.plan(
             _Meter(self.planner_client, turn),
             turn.id,
             turn.profile,
@@ -220,6 +222,20 @@ class TeachingOrchestrator:
             mode=turn.mode,
             user_message=content if turn.intent == "message" else "",
         )
+        turn.decision = result.decision
+        turn.mode = result.effective_mode
+        turn.student_intent = result.student_intent
+        turn.override_guidance = result.override_guidance
+        if turn.mode == "redirect":
+            rules = redirect_constraints()
+        if turn.mode == "redirect" or (
+            turn.student_intent == StudentTurnIntent.SEEK_ANSWER
+            and turn.decision.action == A.SOCRATIC_QUESTION
+        ):
+            # A bridge or refusal needs no worked examples, criteria or past solutions.
+            context = {"knowledge_point": {"name": kp.name}}
+            if turn.student_intent == StudentTurnIntent.OFF_TOPIC:
+                context["student_message"] = content
         if turn.retell_grade:
             # The comparison is an assessment result, not a planner visual mode.
             turn.decision = turn.decision.model_copy(
@@ -246,7 +262,12 @@ class TeachingOrchestrator:
                 context["path_status"] = "尚未结课，请先恢复暂缓的前置节点。"
 
         messages = executor.execution_messages(
-            turn.decision, turn.profile, rules, context, clarifying=bool(waiting)
+            turn.decision,
+            turn.profile,
+            rules,
+            context,
+            mode=turn.mode,
+            override_guidance=turn.override_guidance,
         )
         if action != A.POP_QUIZ:
             return kp, messages, None, context
@@ -268,7 +289,12 @@ class TeachingOrchestrator:
                     return (
                         kp,
                         executor.execution_messages(
-                            turn.decision, turn.profile, rules, context
+                            turn.decision,
+                            turn.profile,
+                            rules,
+                            context,
+                            mode=turn.mode,
+                            override_guidance=turn.override_guidance,
                         ),
                         None,
                         context,
@@ -347,7 +373,7 @@ class TeachingOrchestrator:
                     action_text = turn.text[len(prefix) :]
                     if not action_text.strip():
                         raise ValueError("Empty teaching response")
-                    if thread_id == "main" and not quiz:
+                    if turn.mode == "teach" and not quiz:
                         quiz = executor.conversation_contract(
                             turn.decision.action,
                             kp,
@@ -355,7 +381,9 @@ class TeachingOrchestrator:
                             turn.message_id,
                         )
                 mode = turn.decision.visual_mode
-                if turn.retell_grade or (quiz is None and mode != VisualMode.NONE):
+                if turn.mode != "redirect" and (
+                    turn.retell_grade or (quiz is None and mode != VisualMode.NONE)
+                ):
                     block_type = "feynman_diff" if turn.retell_grade else mode.value
                     turn.phase = "persist"
                     await turn_repo.checkpoint(self.db, turn)

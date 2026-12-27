@@ -18,6 +18,7 @@ from app.domain.models import (
     QuizContract,
     QuizOption,
     Verdict,
+    VisualMode,
 )
 from app.domain.models import TeachingAction as A
 from app.engine import prompts
@@ -86,16 +87,30 @@ def execution_messages(
     constraints: PolicyConstraints,
     context: dict,
     *,
-    clarifying=False,
+    mode: str = "teach",
+    override_guidance: str | None = None,
 ):
     if decision.action not in constraints.allowed_actions:
         raise ValueError("Action outside guardrail")
-    instruction = prompts.CLARIFY if clarifying else prompts.ACTIONS[decision.action]
+    instruction = {
+        "clarify": prompts.CLARIFY,
+        "redirect": prompts.REDIRECT,
+    }.get(mode, prompts.ACTIONS[decision.action])
+    if decision.visual_mode != VisualMode.NONE:
+        instruction += (
+            "\n系统将在正文后另行渲染视觉组件。正文只用 2–4 句介绍核心关系和观察重点，"
+            "禁止输出代码、模拟界面、实验步骤或表格。"
+        )
+    if override_guidance:
+        instruction += "\n" + override_guidance
+        if decision.action == A.POP_QUIZ:
+            instruction += "\n过渡语只放在 prompt_md 开头，仍只输出规定的 JSON。"
     payload = {
         **context,
         **profile.model_dump(mode="json"),
         "scaffolding_level": decision.scaffolding_level,
         "target_difficulty": decision.target_difficulty,
+        "visual_mode": decision.visual_mode,
         "mandatory_guidance": constraints.mandatory_guidance,
     }
     if decision.action == A.POP_QUIZ:
