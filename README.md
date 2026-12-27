@@ -1,78 +1,75 @@
 # AI 个性化教学平台
 
-上传一份讲义，写下希望学会的技能，教学 Agent 会根据教材拆解知识点，按先修关系生成学习路径。学习过程中，你可以选中一句没看懂的话单独追问，再回到原来的讲解位置继续练习。
+这个项目把一份教材组织成一门可以随学习进度调整的课程。教学 Agent 根据教材和学习目标安排知识点，再结合学生的作答、复述和追问，决定下一轮是继续讲解、补充练习，还是进入新内容。
 
-这是一个用于本地演示的全栈 Web 应用。前端采用 Next.js、React 和 TypeScript，后端采用 FastAPI 和 SQLite，通过 SSE 流式返回教学内容。
+项目关注一个具体问题：**学生听过一段讲解之后，有什么证据表明他已经掌握了它？** 平台分别记录讲解覆盖、提示辅助和独立作答。即使两名学生答对了同一道题，他们接下来的学习路径也可能不同。
 
-## 体验一节课
+## 教学流程
 
-1. 在首页选择示例教材 [一元一次方程与数量关系](backend/data/samples/linear_equation_intro.md)，也可以粘贴讲义，或上传 Markdown、TXT、PDF 文件。
-2. 填写学习目标，例如「我想根据两种套餐的收费规则列方程，算出什么时候两者同价」，点击「生成学习路径」。
-3. 进入知识点学习。遇到不明白的推导，选中文字发起旁问。也可以用 [从一条直线到神经网络](backend/data/samples/neural_network_intro.md) 体验另一类课程。
-4. 尝试独立完成随堂练习。系统会区分已讲解、借助提示答对和独立作答，重复提交同一道题不会重复计分。
-
-示例文件只提供教材原文和建议目标。学习路径、讲解与练习在运行时生成，分步图解和交互实验会随教学内容变化。
-
-## 本地运行
-
-准备 Python 3.12、uv、Node.js 22 和 pnpm。以下命令使用 PowerShell。
-
-```powershell
-git clone https://github.com/keichi333/AI_education_platform.git
-cd AI_education_platform
+```mermaid
+flowchart LR
+    A[教材与学习目标] --> B[知识点与先修关系]
+    B --> C[当前知识点]
+    C --> D[教学决策]
+    D --> E[讲解、图解与实验]
+    E --> F[练习与复述]
+    F --> G[掌握度评估]
+    G -->|需要巩固| D
+    G -->|达到要求| H[后续知识点]
+    E --> I[旁问分支]
+    I -->|提炼结论| D
 ```
 
-### 1. 配置后端
+## 核心模块
 
-在项目根目录执行以下命令。已有配置时保留原文件。
+### 教材解析与学习路径
 
-```powershell
-cd backend
-uv sync --locked
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-```
+[教材解析模块](backend/app/ingestion) 从 PDF、Markdown 和纯文本中提取内容。模型结合学习目标生成知识点及其先修关系，[路径校验模块](backend/app/domain/dag.py) 检查依赖关系，避免出现相互依赖、无法推进的节点。课程结构随输入材料变化。
 
-编辑 `backend/.env`，将 `LLM_API_KEY` 填为自己的模型服务密钥。默认使用 DeepSeek，模型名为 `deepseek-flash`。其他选项见 [后端配置模板](backend/.env.example)。
+### 教学决策与内容生成
 
-**隐私提示**　生成课程时，后端会向配置的模型服务发送教材片段和相关学习内容，可能产生调用费用。请使用获准分享的材料。密钥只放在后端本地配置中，切勿提交到 Git 或写入前端环境变量。
+[教学编排器](backend/app/engine/orchestrator.py) 汇总当前知识点、学习记录与最近反馈。[教学规则](backend/app/domain/policy.py) 先限定本轮可执行的动作，规划器再从中选择，执行器负责生成讲解、问题或练习。这样，模型可以调整讲法，课程推进仍受掌握条件约束。
 
-在同一个终端启动后端。
+### 学习记忆与个性化反馈
 
-```powershell
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+[学习记忆模块](backend/app/memory) 将教材片段、近期对话、尚未纠正的误解、最近一次评测和旁问结论组织成下一轮的上下文。学生连续遇到困难时，教学引擎可以结合此前的错误调整解释角度。
 
-打开 [健康检查](http://127.0.0.1:8000/api/v1/health)。`status` 为 `ok` 表示服务已启动，`llm_configured` 为 `true` 表示已读取密钥。首次生成学习路径时才能验证模型调用是否成功。
+### 随堂评测与掌握度
 
-### 2. 启动前端
+[评测引擎](backend/app/engine/evaluator.py) 对能直接核验的选择题和数值题优先采用规则判分，开放式回答交由模型结合评分标准评审。标准答案和评分量规保存在服务端，重复提交同一份作答不会累积得分。
 
-在项目根目录打开第二个终端。
+[掌握度模块](backend/app/domain/mastery.py) 根据知识类型采用不同的推进条件。
 
-```powershell
-cd frontend
-pnpm install --frozen-lockfile
-pnpm dev
-```
+| 知识类型 | 当前掌握条件 |
+| --- | --- |
+| 记忆、程序 | 掌握度至少 85%，且至少有两次独立作答 |
+| 概念 | 通过质性验证，并且掌握度达到 80% 或独立应用成功至少一次 |
+| 设计 | 通过质性验证，掌握度达到 80%，且独立应用成功至少一次 |
 
-打开 [教学工作台](http://127.0.0.1:3000)。前端默认连接本机 8000 端口。如需更改，参照 [前端配置模板](frontend/.env.example) 在 `frontend/.env.local` 设置 `NEXT_PUBLIC_API_BASE_URL`，然后重启前端。调整前端端口时，也要同步修改后端的 `CORS_ORIGINS`。
+### 旁问分支
 
-## 开发与验证
+[旁问模块](frontend/src/components/branching) 将追问关联到原文中的具体位置。每个分支保留独立的对话上下文，也可以继续展开子问题。分支结束后，[摘要模块](backend/app/engine/branch_summarizer.py) 将关键结论带回主线，后续教学可以引用这些结论。
 
-后端首次启动时自动执行数据库迁移，默认数据库位于 `backend/data/runtime/tutor.db`。本地演示请保持服务仅监听回环地址。
+### 分步图解与交互实验
 
-在 `backend/` 下运行代码检查与测试。
+[可视化模块](frontend/src/components/visuals) 提供两种表达方式。分步 SVG 图解逐步展示推导过程，交互实验则允许学生调整参数、观察结果。后端根据教学内容生成图解或实验，前端对 SVG 进行清理，并在隔离沙盒中运行实验。
 
-```powershell
-uv run ruff check .
-uv run pytest
-```
+### 费曼复述与双图对照
 
-在 `frontend/` 下运行类型检查、测试与生产构建。
+[费曼复述模块](frontend/src/components/feynman) 在回忆阶段隐藏原讲解，让学生用自己的语言解释知识点。系统记录是否查看过原文，并将复述中的理解与修正后的模型并排呈现，标出遗漏和误解。复述结果为概念理解提供质性证据。
 
-```powershell
-pnpm tsc --noEmit
-pnpm vitest run
-pnpm build
-```
+## 系统架构
 
-有关教学决策、评测和数据存储，请参阅 [系统架构](docs/architecture.md)。界面约定与开发进度分别见 [前端设计规范](docs/frontend-design-spec.md) 和 [项目进度](PROGRESS.md)。
+| 层次 | 技术与职责 |
+| --- | --- |
+| [教学工作台](frontend/src/components) | Next.js、React、TypeScript 和 Tailwind CSS。以学习路径、教学对话和学习状态组成响应式工作台，支持 Markdown 与 LaTeX 公式。 |
+| [接口与事件流](backend/app/api) | FastAPI 和 Pydantic 负责课程、会话、评测与旁问接口。前端通过 SSE 接收逐步生成的教学内容。 |
+| [教学引擎](backend/app/engine) | 通过 OpenAI 兼容接口调用模型，默认适配 DeepSeek。结构化输出经过格式和领域校验，纠错失败时按场景降级。 |
+| [领域规则](backend/app/domain) | 集中定义知识点关系、教学动作、判分和掌握条件，使课程推进规则可以独立测试。 |
+| [数据存储](backend/app/storage) | SQLite 持久化课程、会话、学习证据与分支记录。短事务和请求去重保护评分一致性，模型调用在写事务之外执行。 |
+
+更多设计细节见 [系统架构](docs/architecture.md)、[前端设计规范](docs/frontend-design-spec.md) 和 [开发进度](PROGRESS.md)。
+
+## 版权与许可
+
+本项目公开展示源码，保留所有权利，暂不提供开源许可。具体范围见 [版权与许可声明](LICENSE)。
