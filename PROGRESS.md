@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 3 体验与智能基线双收官（P3-00 多屏流体排版与 P3-01 有界自主权/零正则语义规划全部验收通过；后端 422 项 + 前端 43 项测试全绿，四视口与真实 deepseek-flash 全通；待择机推进 M3-01/M3-02/M3-03）`
+- **当前阶段**：`Phase 3 正式启动（Architecture V3.0 已定稿，按 M3-01 → M3-02 → M3-03 顺序推进；下一张派发后端工单 M3-01A DAG 自动前置回溯补学栈）`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -51,14 +51,16 @@
 | `M2-02B` | 前端 2/3：跨 HTML/KaTeX/SVG 复合划选锚定、右栏卡片⇄全页嵌套与原位高亮回归 | Codex | [M2-02B](docs/tasks/M2-02B-frontend-selection-branching-and-return.md) | `[x]` | `M2-01B`, `M2-02A` |
 | `M2-03B` | 前端 3/3：费曼隐去原文回忆模式、双图对照视图与 Phase 2 真实浏览器端到端验收 | Codex | [M2-03B](docs/tasks/M2-03B-frontend-feynman-and-phase2-e2e.md) | `[x]` | `M2-02B`, `M2-03A`（Phase 2 收官） |
 
-### Phase 3：体验升级、智能进阶与科研可观测
-| 规划项 | 核心内容 | 状态 |
-|---|---|---|
-| `P3-00` | 前端体验：多分辨率流体字号与宽屏/笔记本全尺寸自适应排版升级（[P3-00](docs/tasks/P3-00-responsive-typography-and-widescreen-layout.md)） | `[x]` 已验收（代码提交 `d0daaa5`） |
-| `P3-01` | 后端智能：有界自主权（Bounded Agency）与零正则联合语义意图规划升级（[P3-01](docs/tasks/P3-01-bounded-agency-and-semantic-intent-planning.md)） | `[x]` 已验收提交 |
-| `M3-01` | DAG 自动前置回溯补学分支（后置卡壳自动拉起前置补学并回归） | `[ ]` 待规划 |
-| `M3-02` | SRS 间隔复习调度器（移植 `DeepTutor/scheduler.py`，掌握与遗忘解耦） | `[ ]` 待规划 |
-| `M3-03` | 教学规划决策可观测面板 & 交互日志导出（用于汇报/学术实验） | `[ ]` 待规划 |
+### Phase 3：体验升级、智能进阶与科研可观测（Architecture V3.0 已定稿，按 `M3-01 → M3-02 → M3-03` 推进）
+| 工单 ID | 核心内容 | 负责方 | 工单文档 | 状态 |
+|---|---|---|---|---|
+| `P3-00` | 前端体验：多分辨率流体字号与宽屏/笔记本全尺寸自适应排版升级 | Codex | [P3-00](docs/tasks/P3-00-responsive-typography-and-widescreen-layout.md) | `[x]` 已验收（`d0daaa5`） |
+| `P3-01` | 后端智能：有界自主权（Bounded Agency）与零正则联合语义意图规划升级 | Codex | [P3-01](docs/tasks/P3-01-bounded-agency-and-semantic-intent-planning.md) | `[x]` 已验收（`d5172b7`） |
+| `P3-SPEC` | Phase 3 增量架构 V3.0 定稿与 `M3-01A / M3-01B` 工单签发 | Antigravity | [architecture-v3.md](docs/architecture-v3.md) | `[x]` 已定稿 |
+| `M3-01A` | 后端：迁移 003、DAG 自动前置回溯补学栈、达标回弹与 `/remediation` API | Executor | [M3-01A](docs/tasks/M3-01A-backend-remediation-stack.md) | `[ ]` **下一张派发** |
+| `M3-01B` | 前端：补学栈面包屑、旁问一键「去补前置」与路径栏补学状态 | Executor | [M3-01B](docs/tasks/M3-01B-frontend-remediation-stack.md) | `[ ]` 依赖 `M3-01A` |
+| `M3-02A/B` | SRS 间隔复习调度器（后端 `domain/scheduler.py` + 复习队列 API + 前端到期复习入口） | Executor | 待 `M3-01` 后细化签发 | `[ ]` 待派发 |
+| `M3-03A/B` | 教学规划决策可观测面板 & 科研实验日志导出（JSON/CSV） | Executor | 待 `M3-02` 后细化签发 | `[ ]` 待派发 |
 
 ---
 
