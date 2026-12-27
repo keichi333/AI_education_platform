@@ -112,13 +112,15 @@ class RemediationFrame(Model):
 
 ## 5. Phase 3 工单拆分与依赖顺序
 
-按「每模块先后端 A、再前端 B」节奏，共 6 张原子工单：
-- **`M3-01A`**（后端）：迁移 003、`domain/remediation.py`、自动压栈/达标回弹、`/remediation/push|pop` 与测试；
-- **`M3-01B`**（前端）：补学栈面包屑条、旁问「去补前置」一键入口、路径栏补学标识与浏览器验收；
-- **`M3-02A`**（后端）：`domain/scheduler.py`、独立评测联动更新 `retention_json`、`/review-queue` 与 `/review-settings`；
-- **`M3-02B`**（前端）：路径栏到期复习徽标与复习队列入口、状态栏保持率/下次复习时间与浏览器验收；
-- **`M3-03A`**（后端）：`/analytics` 聚合统计与 `/export?format=json|csv` 安全导出；
-- **`M3-03B`**（前端）：「教学观测」可视化面板、审计表、一键导出与 Phase 3 全栈验收。
+沿用 Phase 2 节奏，按「**后端三连（`M3-01A → M3-02A → M3-03A`）→ 前端三连（`M3-01B → M3-02B → M3-03B`）**」推进，共 6 张原子工单：
+- **后端三连**：
+  - **`M3-01A`**（后端 1/3）：迁移 003、`domain/remediation.py`、自动压栈/达标回弹、`/remediation/push|pop` 与测试；
+  - **`M3-02A`**（后端 2/3）：`domain/scheduler.py`、独立评测联动更新 `retention_json`、`/review-queue` 与 `/review-settings`；
+  - **`M3-03A`**（后端 3/3）：`/analytics` 聚合统计与 `/export?format=json|csv` 安全导出（Phase 3 后端收官）；
+- **前端三连**：
+  - **`M3-01B`**（前端 1/3）：补学栈面包屑条、旁问「去补前置」一键入口、路径栏补学标识；
+  - **`M3-02B`**（前端 2/3）：路径栏到期复习提醒与队列入口、状态栏保持率/下次复习时间与目标保持率设置；
+  - **`M3-03B`**（前端 3/3）：「教学观测」可视化面板、审计表、一键导出与 Phase 3 全栈验收（Phase 3 收官）。
 
 ---
 
