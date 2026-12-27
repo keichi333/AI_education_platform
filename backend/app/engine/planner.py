@@ -234,6 +234,11 @@ async def plan(
     )
     if action_hint in allowed:
         proposal.action = A(action_hint)
+        proposal.student_intent = {
+            A.POP_QUIZ: I.REQUEST_PRACTICE,
+            A.FEYNMAN_RETELL: I.REQUEST_RETELL,
+            A.EXPLAIN_CONCEPT: I.ASK_EXPLAIN,
+        }.get(proposal.action, I.CONTINUE_LESSON)
         source = DecisionSource.USER_INTENT_FASTPATH
         proposal.rationale = "按你的选择继续学习。"
     elif len(allowed) == 1 and not (

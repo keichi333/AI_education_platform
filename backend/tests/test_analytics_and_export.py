@@ -154,6 +154,47 @@ async def test_empty_session_and_exports(env):
     assert not env.fake.stream_calls and len(env.fake.json_calls) == 1
 
 
+@pytest.mark.parametrize(
+    ("action", "content", "expected"),
+    [
+        (A.POP_QUIZ, "出题检验一下", "request_practice"),
+        (A.FEYNMAN_RETELL, "我来复述试试", "request_retell"),
+        (A.EXPLAIN_CONCEPT, "换个例子讲", "ask_explain"),
+    ],
+)
+async def test_shortcut_intent_audit(env, action, content, expected):
+    await turn(env, A.EXPLAIN_CONCEPT)  # Empty continue stays neutral.
+    env.fake.json_calls.clear()
+    if action == A.POP_QUIZ:
+        env.fake.json_outputs = [choice_quiz()]
+    await turn(env, action, content)
+    assert len(env.fake.json_calls) == (1 if action == A.POP_QUIZ else 0)
+    intents = ["continue_lesson", expected]
+    assert sql(
+        env,
+        """SELECT json_extract(payload_json, '$.student_intent') FROM learning_evidence
+           WHERE evidence_type='intervention_log' ORDER BY rowid""",
+    ) == [(i,) for i in intents]
+    analytics = await get_analytics(env)
+    assert analytics["distributions"]["student_intents"] == {
+        "continue_lesson": 1, expected: 1
+    }
+    row = analytics["turn_timeline"][-1]
+    assert row["decision_source"] == "user_intent_fastpath"
+    assert row["action"] == action and row["student_intent"] == expected
+    assert (await download(env, "json")).json()["analytics"] == analytics
+    assert [r["student_intent"] for r in table(await download(env, "csv"))] == intents
+
+
+async def test_blocked_shortcut_keeps_planner_intent(env):
+    env.fake.json_outputs = [plan("none") | {"student_intent": "ask_explain"}]
+    await turn(env, A.POP_QUIZ, "出题检验一下")
+    row = (await get_analytics(env))["turn_timeline"][0]
+    assert row["decision_source"] == "llm_planner"
+    assert row["action"] == A.EXPLAIN_CONCEPT
+    assert row["student_intent"] == "ask_explain"
+
+
 async def test_mixed_session(env, monkeypatch):
     env.fake.stream_sequences = [["主线说明"]]
     env.fake.json_outputs = [plan("step_svg"), {}, STEP]
@@ -221,7 +262,9 @@ async def test_mixed_session(env, monkeypatch):
             "guardrail_fastpath": 1,
             "user_intent_fastpath": 5,
         },
-        "student_intents": {"unknown": 1, "off_topic": 1, "continue_lesson": 6},
+        "student_intents": {
+            "unknown": 1, "off_topic": 1, "continue_lesson": 5, "ask_explain": 1
+        },
         "visual_modes": {"step_svg": 1, "none": 7},
     }
     assert body["path_progress_pct"] == 50
