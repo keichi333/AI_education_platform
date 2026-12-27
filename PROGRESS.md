@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 3 最终收官冲刺（M3-01B 补学栈与 M3-02B SRS 到期复习前端均已验收提交，前端 56 项 / 后端 471 项全绿；下一张派发 Phase 3 最后一张收官工单 M3-03B 教学决策可观测面板、一键科研导出与 Phase 3 全栈验收）`
+- **当前阶段**：`Phase 3 已收官，八项验收通过。前端 63/63，后端 475/475。仅本地提交，待 Antigravity 接回。`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -62,7 +62,7 @@
 | `M3-03A` | 后端 3/3：`/analytics` 决策聚合统计与 `/export?format=json\|csv` 安全导出 | Codex | [M3-03A](docs/tasks/M3-03A-backend-analytics-and-export.md) | `[x]`（Phase 3 后端收官） |
 | `M3-01B` | 前端 1/3：补学栈面包屑、旁问一键「去补前置」与路径栏补学状态 | Codex | [M3-01B](docs/tasks/M3-01B-frontend-remediation-stack.md) | `[x]` |
 | `M3-02B` | 前端 2/3：路径栏到期复习提醒、复习队列与状态栏记忆保持率 | Codex | [M3-02B](docs/tasks/M3-02B-frontend-srs-review-queue.md) | `[x]` |
-| `M3-03B` | 前端 3/3：「教学观测」可视化面板、一键导出与 Phase 3 全栈验收 | Executor | [M3-03B](docs/tasks/M3-03B-frontend-observability-and-phase3-e2e.md) | `[ ]` **下一张派发（Phase 3 收官）** |
+| `M3-03B` | 前端 3/3：「教学观测」可视化面板、一键导出与 Phase 3 全栈验收 | Executor | [M3-03B](docs/tasks/M3-03B-frontend-observability-and-phase3-e2e.md) | `[x]` 已验收（`1aea9f7`） |
 
 ---
 
@@ -98,6 +98,19 @@
 
 ---
 
+## 4.1 Phase 3 最终验收清单（对应 [架构 V3 第 6 节](docs/architecture-v3.md#6-phase-3-最终验收标准)）
+
+- [x] 1. V2 旧会话经迁移 003 无损升级，补学栈默认为空数组（test_upgrade_v2_session）。
+- [x] 2. 后置节点两次独立答错，REMEDIATE_PREREQ 自动压栈，主线指针保持不变。
+- [x] 3. 前置达标后 ADVANCE_NEXT 自动回归并清零失败状态。手动退栈实测通过，嵌套、已掌握复核、防环及深度上限由自动化覆盖。
+- [x] 4. 真实旁问结案提取前置缺口，双视口均可一键补学、查看面包屑并返回。
+- [x] 5. 保持率衰减与掌握度解耦，重复练习不延长间隔，修改目标不新增证据。
+- [x] 6. 到期队列按风险排序，路径栏和状态栏一致，完成复习后下次复习时间更新。
+- [x] 7. 教学观测与日志一致，JSON 含证据时间线，CSV 轮次表带 UTF-8 BOM，隐私与公式注入测试通过。
+- [x] 8. 全部五条校验通过，真实 Chrome、deepseek-flash 与独立内存库双视口复验通过。
+
+---
+
 ## 5. 审核日志与关键变更记录
 
 - **2026-12-25 (`P0-GOV`)**：完成三大开源项目源码调研，建立 `AGENTS.md`、`PROGRESS.md`、`docs/architecture.md` V1.0、`docs/frontend-design-spec.md` V1.0 与首批 6 张工单。
@@ -125,3 +138,9 @@
 - **2026-12-27 (`M3-03A` 验收通过 — Phase 3 后端正式收官 3/3)**：独立 Review 全部 5 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**471/471 通过**，含 `test_analytics_and_export.py` 新增 12 项）。`analytics_repo.py` 单次短读快照实现零新表全维度聚合，采用白名单证据投影、凭证正则脱敏、含前导空白与 BOM 的 CSV 公式注入防护、`utf-8-sig` BOM 及 `Cache-Control: no-store` / `X-Content-Type-Options: nosniff`，并在 `main.py` CORS 暴露 `Content-Disposition` 便于前端跨源下载，严守零答案/量规/教材原文泄露。Phase 3 后端三连全部收官！
 - **2026-12-27 (`M3-01B` 验收通过 — Phase 3 前端 1/3)**：独立 Review 全部 11 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（**50/50 通过**，含 `remediation.test.tsx` 新增 7 项）与 `pnpm build` 全绿。`remediationTargets()` 实现跨模块 DAG 祖先遍历与深度 5/栈内防重校验，`RemediationTrail` 采用暖琥珀细线与 `.reading-width` 完美对齐 V1.2 排版，`BranchRailCard` / `BranchPageView` 双入口支持旁问一键「去补前置」，`useStudio` 复用单写锁并在 SSE `state_update` 即时同步补学栈与模式，且主线测验/分支忙碌态严格隔离保护。
 - **2026-12-27 (`M3-02B` 验收通过 — Phase 3 前端 2/3)**：独立 Review 全部 9 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（**56/56 通过**，含 `srs.test.tsx` 新增 6 项）与 `pnpm build` 全绿。`useStudio` 实现 `queueRevision` 竞态防覆盖与 `scheduledStates` 精准调度字段投影，`MasteryPathSidebar` 展示可折叠「到期复习（N）」并保留已掌握节点绿色身份与 `待复习` 解耦共存，`LearnerStatusPanel` 展示记忆保持率、语义 `<time>` 下次复习时间与 `85%/90%/95%` 目标保持率切换，`StudioShell` 同步收窄右抽屉自动关闭选择器避免误关抽屉。
+
+- **2026-12-27（M3-03A-R1，`e5479b2`）**：临时审核官实测发现七次快捷操作均误记为 continue_lesson。后端执行官修复允许的 action_hint 映射，复验新轮次出题、换例、复述分别记录 request_practice、ask_explain、request_retell。原始历史未回填，分析旧会话时需注意此偏差。
+- **2026-12-27（M3-03B，`1aea9f7`，Phase 3 收官）**：交付仅涉及前端 7 个文件，原生 CSS 图表，未引入图表库。首次复跑前端 62、后端 471 项通过。实测两次取消和一次自动回归都计入 pop，前端执行官将“已回弹”修正为“已退栈”。隔离构建副本曾导致 Vitest 重复收集，清理后独立复跑 pnpm tsc --noEmit、pnpm vitest run（11 个文件，63/63）、pnpm build、uv run ruff check .、uv run pytest（475/475）全部通过。
+  - **浏览器与数据条件**：本机无头 Chrome，Next 生产构建，真实 deepseek-flash 动态拆解《一元一次方程》得到 10 个知识点。仅在 :memory: 中设置已接触后置节点的起始状态、回拨复习时间模拟跨日，修复重启时内存传递同一会话。选择题以服务端答案作为测试判据，前端未收到私有字段。真实旁问提取 K1，K2 连错两题后自动转 K1，两次独立答对并通过费曼复述后回归 K2，失败计数归零。两次同会话练习稳定性和原截止日不变。目标切换 95% / 85% / 90% 未增加证据，两次到期复习均将队列从 2 降至 1，保留已掌握状态。
+  - **观测与导出**：1280×800 抽屉及 2560×1440 三栏实测，根字号 16 / 19.412px，补学、复习、面板和审计表无横向溢出。最终 16 轮，首字延迟中位数 1287ms，独立验证 5/7（71%），旁问回流 2，补学压栈及退栈各 5，到期 1。两视口均实际下载并核对 JSON 3.0（43 条证据）及 CSV（16 行数据，逐字段比对），文件名、BOM、敏感字段检查通过。按 M3-03A 具体工单，CSV 仅含轮次，证据明细取 JSON，架构第 4 节的 CSV 描述较宽，交接时注意此口径。
+  - **边界与清理**：主动点击未解锁节点触发预期 409，正常验收路径控制台零报错。长表滚到底部后表头不固定，可后续轻量优化。关闭 Chrome 时 Playwright 输出 Target closed 清理提示，已确认浏览器断开，前后端进程退出，3000/8000 无残留监听，未落盘数据库。未推送，未开启 Phase 4。
