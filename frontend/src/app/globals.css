@@ -249,8 +249,27 @@ progress::-webkit-progress-value { background: var(--status-mastered); transitio
 }
 .remediation-trail li:last-child { font-weight: 600; }
 .remediation-trail li span { margin-inline: 0.4rem; color: #a2763f; }
-.remediation-trail .link, .path-list .remediation-label { margin-left: auto; white-space: nowrap; }
-.path-list .remediation-label { color: #80521b; }
+.remediation-trail .link, .path-notes { margin-left: auto; white-space: nowrap; }
+.path-notes { display: grid; text-align: right; }
+.path-notes small, .review-queue summary, .review-settings small { color: #80521b; }
+.review-queue { margin-bottom: 0.5rem; font-variant-numeric: tabular-nums; }
+.review-queue summary { display: flex; justify-content: space-between; padding-block: 0.5rem; }
+.review-queue summary::after { content: "+"; }
+.review-queue[open] summary::after { content: "−"; }
+.review-queue button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.5rem;
+  width: 100%; padding: 0.55rem 0.25rem; text-align: left; overflow-wrap: anywhere;
+  color: var(--accent-primary); border-top: 1px solid var(--border-hairline);
+}
+.review-queue small { grid-column: 1 / -1; }
+.review-queue button:enabled:hover { background: #ffffff85; }
+.review-queue + .path-list { margin-top: 0.5rem; }
+.review-settings dl { grid-template-columns: auto minmax(0, 1fr); font-variant-numeric: tabular-nums; }
+.review-target { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.review-target .segments { margin: 0 0 0 auto; }
+.review-target button { justify-content: center; padding: 0.35rem 0.48rem; }
+.review-target button[aria-pressed=true] { opacity: 1; }
+.review-settings small { display: block; margin-top: 0.5rem; }
 .path-list .path-name { min-width: 0; overflow-wrap: anywhere; }
 .link.remediation-link { display: flex; text-align: left; overflow-wrap: anywhere; margin-block: 0.25rem 0.75rem; }
 .reading { flex: 1; overflow: auto; position: relative; scrollbar-width: thin; overflow-anchor: none; overscroll-behavior: contain; }

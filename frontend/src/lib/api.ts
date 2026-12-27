@@ -1,7 +1,7 @@
 import type {
   BranchPublic, CreateBranchRequest, ResolveBranchResponse,
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
-  QuizHint, QuizResult, QuizSubmission, Sample, SelectKpRequest,
+  QuizHint, QuizResult, QuizSubmission, ReviewQueueResponse, Sample, SelectKpRequest,
   PushRemediationRequest, SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
 } from "../types/tutor";
 
@@ -51,6 +51,13 @@ export const ingestCourse = (payload: IngestRequest | FormData) =>
 
 export const getPath = (pathId: string) =>
   request<PathSnapshot>(`/paths/${encodeURIComponent(pathId)}`);
+
+export const getReviewQueue = (pathId: string) =>
+  request<ReviewQueueResponse>(`/paths/${encodeURIComponent(pathId)}/review-queue`);
+
+export const updateReviewSettings = (pathId: string, desiredRetention: number) =>
+  request<ReviewQueueResponse>(`/paths/${encodeURIComponent(pathId)}/review-settings`,
+    post({ desired_retention: desiredRetention }));
 
 export const selectKp = (pathId: string, payload: SelectKpRequest) =>
   request<SelectKpResponse>(`/paths/${encodeURIComponent(pathId)}/select-kp`, post(payload));

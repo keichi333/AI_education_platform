@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  getPath, getSessionMessages, peekQuiz, popRemediation, pushRemediation, requestQuizHint, selectKp, submitQuiz,
+  getPath, getReviewQueue, getSessionMessages, peekQuiz, popRemediation, pushRemediation,
+  requestQuizHint, selectKp, submitQuiz, updateReviewSettings,
 } from "./api";
 import { streamThread, type PendingBlock } from "./streamThread";
 import type {
   ChatMessagePublic, IngestResponse, KPStatePublic, PathSnapshot, QuizCardPublic, QuizSubmission,
-  PushRemediationRequest, SelectKpRequest, SelectKpResponse, TeachingAction, TurnRequest,
+  PushRemediationRequest, ReviewQueueResponse, SelectKpRequest, SelectKpResponse, TeachingAction, TurnRequest,
 } from "../types/tutor";
 
 export type Studio = PathSnapshot & { messages: ChatMessagePublic[] };
@@ -47,6 +48,61 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
   const [pendingBlock, setPendingBlock] = useState<PendingBlock>();
   const [selection, setSelection] = useState<{ id: string | null }>();
   const owner = useRef<AbortController | null>(null);
+  const [reviews, setReviews] = useState<{ queue: ReviewQueueResponse; states: KPStatePublic[] }>();
+  const states = data?.kp_states;
+  const reviewQueue = reviews?.queue;
+  const [reviewError, setReviewError] = useState("");
+  const [savingReview, setSavingReview] = useState(false);
+  const reviewWrite = useRef(false);
+  const queueRevision = useRef(0);
+
+  // Snapshots, grading and SSE state_update replace kp_states. Streaming tokens do not.
+  useEffect(() => {
+    if (!states || reviews?.states === states) return;
+    const revision = ++queueRevision.current;
+    async function refresh(snapshot: KPStatePublic[]) {
+      try {
+        const queue = await getReviewQueue(pathId);
+        if (revision === queueRevision.current && queue?.path_id === pathId) setReviews({ queue, states: snapshot });
+      } catch {
+        // Review reminders are optional. Retry on the next state change.
+      }
+    }
+    void refresh(states);
+    return () => { queueRevision.current++; };
+  }, [pathId, states, reviews]);
+
+  // Both endpoints include future dates. Project only scheduling fields onto the
+  // matching snapshot, keeping counters and newer assessment evidence intact.
+  const scheduledStates = useMemo(() => {
+    if (!reviews || reviews.states !== states) return states;
+    const { queue } = reviews;
+    const tasks = new Map(queue.items.map(item => [item.kp_id, item]));
+    return states.map(k => {
+      const task = tasks.get(k.kp_id);
+      if (!task || !k.retention) return k;
+      return { ...k, retention: { ...k.retention, desired_retention: queue.desired_retention,
+        retrievability: task.retrievability, forgetting_risk: task.forgetting_risk,
+        next_review_at: task.due_at, is_due: task.is_due } };
+    });
+  }, [states, reviews]);
+
+  async function setReviewTarget(target: number) {
+    if (!states || reviewWrite.current || target === reviewQueue?.desired_retention) return;
+    reviewWrite.current = true;
+    setSavingReview(true);
+    setReviewError("");
+    try {
+      const queue = await updateReviewSettings(pathId, target);
+      queueRevision.current++;
+      setReviews({ queue, states });
+    } catch {
+      setReviewError("复习设置未能保存，请稍后重试。");
+    } finally {
+      reviewWrite.current = false;
+      setSavingReview(false);
+    }
+  }
 
   async function restore(signal: AbortSignal) {
     const path = await getPath(pathId);
@@ -198,7 +254,9 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
     }));
   }
 
-  return { data, operation, selection, pendingBlock, busy: !!operation || waiting, error, sync, select,
+  return { data: data && scheduledStates ? { ...data, kp_states: scheduledStates } : data,
+    operation, selection, pendingBlock, busy: !!operation || waiting, error, sync, select,
+    reviewQueue, reviewError, savingReview, setReviewTarget,
     send, hint, peek, grade, mergeBranchState, canRemediate, pushRemediation: push, popRemediation: pop };
 }
 

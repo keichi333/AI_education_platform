@@ -41,7 +41,7 @@ function Panel({ side, children, command }: { command?: ShellProps["rightCommand
       </button>
       <dialog ref={dialog} className={`drawer ${side}`} aria-label={title}
         onClick={event => {
-          if (event.target === event.currentTarget || (event.target as Element).closest("nav button, .status-panel button")) dialog.current?.close();
+          if (event.target === event.currentTarget || (event.target as Element).closest("nav button, .status-panel button.link")) dialog.current?.close();
         }}>
         <div className="min-h-full p-6">
           <button className="icon-button float-right -mt-2" aria-label={`关闭${title}`}

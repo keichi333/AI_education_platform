@@ -103,7 +103,43 @@ export interface MisconceptionItem {
   detected_at: string;
 }
 
+export interface RetentionPublic {
+  stability_days: number;
+  difficulty: number;
+  retrievability: number;
+  desired_retention: number;
+  next_review_at: string | null;
+  last_review_at: string | null;
+  review_count: number;
+  lapse_count: number;
+  forgetting_risk: number;
+  is_due: boolean;
+}
+
+export interface ReviewTaskPublic {
+  kp_id: string;
+  kp_name: string;
+  kp_type: KnowledgeType;
+  module_name: string;
+  learning_stage: LearningStage;
+  mastery_score: number;
+  due_at: string;
+  is_due: boolean;
+  forgetting_risk: number;
+  retrievability: number;
+  priority: number;
+  reason: string;
+}
+
+export interface ReviewQueueResponse {
+  path_id: string;
+  desired_retention: number;
+  due_count: number;
+  items: ReviewTaskPublic[];
+}
+
 export interface KPStatePublic {
+  retention?: RetentionPublic | null;
   kp_id: string;
   learning_stage: LearningStage;
   mastery_score: number;

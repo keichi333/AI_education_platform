@@ -49,7 +49,7 @@ type Route = { pathId: string; initial?: IngestResponse };
 
 function Workspace({ pathId, initial, home }: Route & { home: () => void }) {
   const controller = useStudio(pathId, initial);
-  const { data, busy, error, sync } = controller;
+  const { data, busy, error, sync, reviewQueue, reviewError, savingReview, setReviewTarget } = controller;
   const model = useBranches(data?.session.id, controller.mergeBranchState);
   const select: typeof controller.select = (id, action) => {
     if (model.page) model.navigate("main");
@@ -73,9 +73,9 @@ function Workspace({ pathId, initial, home }: Route & { home: () => void }) {
       <button className="link" onClick={home}>切换课程</button>
       <div className="hidden sm:block"><Connection /></div>
     </div>}
-    path={<MasteryPathSidebar {...{data, select, busy, home}} />}
+    path={<MasteryPathSidebar {...{data, select, busy, home, reviewQueue}} />}
     status={<BranchRailCard model={model} remediation={remediation}>
-      <LearnerStatusPanel {...{data, select, busy}} />
+      <LearnerStatusPanel {...{data, select, busy, reviewQueue, reviewError, savingReview, setReviewTarget}} />
     </BranchRailCard>}>
     <SelectionPopover model={model} messages={data.messages} threadId="main">
       <TeachingStream data={data} controller={controller} onOpenBranchFromWidget={anchor => {

@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 3 前端三连推进中（M3-01B 前置补学栈前端已验收提交，前端 50 项 / 后端 471 项全绿；下一张派发 M3-02B SRS 到期复习提醒与保持率视图）`
+- **当前阶段**：`Phase 3 最终收官冲刺（M3-01B 补学栈与 M3-02B SRS 到期复习前端均已验收提交，前端 56 项 / 后端 471 项全绿；下一张派发 Phase 3 最后一张收官工单 M3-03B 教学决策可观测面板、一键科研导出与 Phase 3 全栈验收）`
 - **最后更新**：`2026-12-27`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -61,8 +61,8 @@
 | `M3-02A` | 后端 2/3：SRS 间隔复习调度器、`retention_json` 联动与 `/review-queue` API | Codex | [M3-02A](docs/tasks/M3-02A-backend-srs-scheduler.md) | `[x]` |
 | `M3-03A` | 后端 3/3：`/analytics` 决策聚合统计与 `/export?format=json\|csv` 安全导出 | Codex | [M3-03A](docs/tasks/M3-03A-backend-analytics-and-export.md) | `[x]`（Phase 3 后端收官） |
 | `M3-01B` | 前端 1/3：补学栈面包屑、旁问一键「去补前置」与路径栏补学状态 | Codex | [M3-01B](docs/tasks/M3-01B-frontend-remediation-stack.md) | `[x]` |
-| `M3-02B` | 前端 2/3：路径栏到期复习提醒、复习队列与状态栏记忆保持率 | Executor | [M3-02B](docs/tasks/M3-02B-frontend-srs-review-queue.md) | `[ ]` **下一张派发** |
-| `M3-03B` | 前端 3/3：「教学观测」可视化面板、一键导出与 Phase 3 全栈验收 | Executor | [M3-03B](docs/tasks/M3-03B-frontend-observability-and-phase3-e2e.md) | `[ ]` 依赖 `M3-02B`（Phase 3 收官） |
+| `M3-02B` | 前端 2/3：路径栏到期复习提醒、复习队列与状态栏记忆保持率 | Codex | [M3-02B](docs/tasks/M3-02B-frontend-srs-review-queue.md) | `[x]` |
+| `M3-03B` | 前端 3/3：「教学观测」可视化面板、一键导出与 Phase 3 全栈验收 | Executor | [M3-03B](docs/tasks/M3-03B-frontend-observability-and-phase3-e2e.md) | `[ ]` **下一张派发（Phase 3 收官）** |
 
 ---
 
@@ -124,3 +124,4 @@
 - **2026-12-27 (`M3-02A` 验收通过 — Phase 3 后端 2/3)**：独立 Review 全部 10 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**459/459 通过**，含 `test_srs_scheduler.py` 新增 17 项）。零新表复用 `kp_states.retention_json`，纯函数 `domain/scheduler.py` 完整落地分类型先验、指数遗忘、同会话 `<0.25` 天防刷稳定性守卫、遗忘风险队列排序与无假证据 `desired_retention` 重算；`evaluator.py` 与 `policy.py` 在发题时冻结 `is_retention_review` 实现“到期复习错题记失误但绝不抹除 `mastered`”及结课后仍可复习，且受助与 `ungraded` 零污染 SRS、重放轮次复用 `completed_at` 保持时钟幂等。
 - **2026-12-27 (`M3-03A` 验收通过 — Phase 3 后端正式收官 3/3)**：独立 Review 全部 5 个新增/修改后端文件并复跑 `uv run ruff check .` 与 `uv run pytest`（**471/471 通过**，含 `test_analytics_and_export.py` 新增 12 项）。`analytics_repo.py` 单次短读快照实现零新表全维度聚合，采用白名单证据投影、凭证正则脱敏、含前导空白与 BOM 的 CSV 公式注入防护、`utf-8-sig` BOM 及 `Cache-Control: no-store` / `X-Content-Type-Options: nosniff`，并在 `main.py` CORS 暴露 `Content-Disposition` 便于前端跨源下载，严守零答案/量规/教材原文泄露。Phase 3 后端三连全部收官！
 - **2026-12-27 (`M3-01B` 验收通过 — Phase 3 前端 1/3)**：独立 Review 全部 11 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（**50/50 通过**，含 `remediation.test.tsx` 新增 7 项）与 `pnpm build` 全绿。`remediationTargets()` 实现跨模块 DAG 祖先遍历与深度 5/栈内防重校验，`RemediationTrail` 采用暖琥珀细线与 `.reading-width` 完美对齐 V1.2 排版，`BranchRailCard` / `BranchPageView` 双入口支持旁问一键「去补前置」，`useStudio` 复用单写锁并在 SSE `state_update` 即时同步补学栈与模式，且主线测验/分支忙碌态严格隔离保护。
+- **2026-12-27 (`M3-02B` 验收通过 — Phase 3 前端 2/3)**：独立 Review 全部 9 个新增/修改前端文件并复跑 `pnpm tsc --noEmit`、`pnpm vitest run`（**56/56 通过**，含 `srs.test.tsx` 新增 6 项）与 `pnpm build` 全绿。`useStudio` 实现 `queueRevision` 竞态防覆盖与 `scheduledStates` 精准调度字段投影，`MasteryPathSidebar` 展示可折叠「到期复习（N）」并保留已掌握节点绿色身份与 `待复习` 解耦共存，`LearnerStatusPanel` 展示记忆保持率、语义 `<time>` 下次复习时间与 `85%/90%/95%` 目标保持率切换，`StudioShell` 同步收窄右抽屉自动关闭选择器避免误关抽屉。

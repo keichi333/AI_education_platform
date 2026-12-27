@@ -3,10 +3,16 @@ import { context, actions, stages, difficulty } from "../common/learning";
 import { levels } from "../ingest/CourseIngestView";
 import { NodeMark } from "../mastery-path/MasteryPathSidebar";
 
-type Props = { data: Studio; select: Controller["select"]; busy: boolean; children?: React.ReactNode };
+type Props = Pick<Controller, "select" | "busy" | "reviewQueue" | "reviewError" | "savingReview" | "setReviewTarget">
+  & { data: Studio; children?: React.ReactNode };
 
-export default function LearnerStatusPanel({ data, select, busy, children }: Props) {
+const reviewDate = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric" });
+
+export default function LearnerStatusPanel({ data, select, busy, children, reviewQueue, reviewError,
+  savingReview, setReviewTarget }: Props) {
   const { point, state } = context(data);
+  const retention = state?.retention;
+  const target = reviewQueue?.desired_retention ?? retention?.desired_retention;
   const points = data.mastery_path.modules.flatMap(m => m.knowledge_points);
   const decisions = data.messages.flatMap(m => m.decision ? [m.decision] : []).slice(-4).reverse();
   const gaps = state?.active_misconceptions.filter(item => !item.resolved) ?? [];
@@ -23,6 +29,27 @@ export default function LearnerStatusPanel({ data, select, busy, children }: Pro
         </dl>
         <p>{point.mastery_criteria}</p>
       </section>
+    </>}
+    {target != null && <section className="review-settings">
+      {retention && <dl>
+        <dt>记忆保持率</dt><dd className="font-mono">{Math.round(retention.retrievability * 100)}%</dd>
+        <dt>下次复习</dt><dd>{retention.is_due ? "现已到期" : retention.next_review_at
+          ? <time dateTime={retention.next_review_at}>{reviewDate.format(new Date(retention.next_review_at))}</time>
+          : "尚未安排"}</dd>
+        <dt>已复习次数</dt><dd>{retention.review_count} 次</dd>
+      </dl>}
+      <div className="review-target">
+        <span>目标保持率</span>
+        <div className="segments" role="group" aria-label="目标保持率" aria-busy={savingReview}>
+          {[0.85, 0.90, 0.95].map(value => <button key={value} aria-pressed={target === value}
+            disabled={savingReview || target === value} onClick={() => setReviewTarget(value)}>
+            {Math.round(value * 100)}%
+          </button>)}
+        </div>
+      </div>
+      {reviewError && <small role="status">{reviewError}</small>}
+    </section>}
+    {point && state && <>
       {point.prerequisite_ids.length > 0 && <section><h3>前置知识</h3>
         {point.prerequisite_ids.map(id => {
           const s = data.kp_states.find(k => k.kp_id === id);
