@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 0–3 已全部收官并同步 origin/main；Phase 4 增量架构 V4.0 已定稿，首批工单 P4-00 与 M4-01A 已签发待执行。`
+- **当前阶段**：`Phase 4 Track 0 (P4-00) 与 Track A 后端 1/2 (M4-01A) 已验收提交；后端 492/492、前端 65/65 全绿；已签发 M4-02A 与 M4-01B 并行推进 Track A 合龙。`
 - **最后更新**：`2026-12-28`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -68,10 +68,10 @@
 | 工单 ID | 核心内容 | 负责方 | 工单文档 | 状态 |
 |---|---|---|---|---|
 | `P4-SPEC` | Phase 4 增量架构 V4.0 定稿（Track 0 / A / B / C）与首批工单签发 | Antigravity | [architecture-v4.md](docs/architecture-v4.md) | `[x]` 已定稿 |
-| `P4-00` | Track 0：一键启动脚本、`README.md` 同步、审计长表 `sticky` 表头、清理标题/掌握标准偶发 `\(...\)` | Codex | [P4-00](docs/tasks/P4-00-demo-polish-and-launch-kit.md) | `[ ]` 待派发 |
-| `M4-01A` | Track A 后端 1/2：迁移 004、BKT + 连续能力 θ + 带滞回动态层次 + 多维画像 + FSRS-5 与 4 套复习预设 | Codex | [M4-01A](docs/tasks/M4-01A-backend-dynamic-learner-model-and-fsrs5.md) | `[ ]` 待派发 |
-| `M4-02A` | Track A 后端 2/2：ZPD 连续难度/脚手架匹配、轻量微计划与规划/观测接口融合 | Codex | 待签发 | `[ ]` 待规划 |
-| `M4-01B` | Track A 前端：动态层次演化/能力值/多维画像展示、复习预设切换与 Track A 全栈验收 | Codex | 待签发 | `[ ]` 待规划 |
+| `P4-00` | Track 0：一键启动脚本、`README.md` 同步、审计长表 `sticky` 表头、清理标题/掌握标准偶发 `\(...\)` | Codex | [P4-00](docs/tasks/P4-00-demo-polish-and-launch-kit.md) | `[x]` 已验收 |
+| `M4-01A` | Track A 后端 1/2：迁移 004、BKT + 连续能力 θ + 带滞回动态层次 + 多维画像 + FSRS-5 与 4 套复习预设 | Codex | [M4-01A](docs/tasks/M4-01A-backend-dynamic-learner-model-and-fsrs5.md) | `[x]` 已验收 |
+| `M4-02A` | Track A 后端 2/2：ZPD 连续难度/脚手架匹配、轻量微计划与规划/观测接口融合 | Codex | [M4-02A](docs/tasks/M4-02A-backend-zpd-microplan-and-analytics.md) | `[ ]` 待派发 |
+| `M4-01B` | Track A 前端：动态层次演化/能力值/多维画像展示、复习预设切换与 Track A 全栈验收 | Codex | [M4-01B](docs/tasks/M4-01B-frontend-dynamic-profile-and-fsrs-presets.md) | `[ ]` 待派发 |
 | `M4-03A` | Track B 后端：迁移 005、全学科结构化分点量规评分、错因靶向变式出题与 `step_svg` 静态防重叠自审 | Codex | 待签发 | `[ ]` 待规划 |
 | `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单与 Track B 全栈验收 | Codex | 待签发 | `[ ]` 待规划 |
 | `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、`learner_profiles` 跨课程长期档案与大纲 Preview/Diff/Commit | Codex | 待签发 | `[ ]` 待规划 |
@@ -158,3 +158,4 @@
   - **观测与导出**：1280×800 抽屉及 2560×1440 三栏实测，根字号 16 / 19.412px，补学、复习、面板和审计表无横向溢出。最终 16 轮，首字延迟中位数 1287ms，独立验证 5/7（71%），旁问回流 2，补学压栈及退栈各 5，到期 1。两视口均实际下载并核对 JSON 3.0（43 条证据）及 CSV（16 行数据，逐字段比对），文件名、BOM、敏感字段检查通过。按 M3-03A 具体工单，CSV 仅含轮次，证据明细取 JSON，架构第 4 节的 CSV 描述较宽，交接时注意此口径。
   - **边界与清理**：主动点击未解锁节点触发预期 409，正常验收路径控制台零报错。长表滚到底部后表头不固定，可后续轻量优化。关闭 Chrome 时 Playwright 输出 Target closed 清理提示，已确认浏览器断开，前后端进程退出，3000/8000 无残留监听，未落盘数据库。未推送，未开启 Phase 4。
 - **2026-12-28 (`P4-SPEC` Phase 4 立项定稿)**：完成指挥官交接与全学科架构复盘，确定 BKT/$\theta$ 与现有 `mastery_score` 双轨共存、保持全学科通用零重型数学库依赖；定稿增量架构 `docs/architecture-v4.md`（Track 0 / A / B / C），同步修正 `docs/architecture-v3.md` CSV 导出口径，签发首批原子工单 `P4-00` 与 `M4-01A`。
+- **2026-12-28 (`P4-00` & `M4-01A` 并行验收通过)**：独立 Review 前后端全部交付文件并复跑全量校验——后端 `uv run ruff check .` 全绿、`uv run pytest` **492/492 通过**（含 `test_dynamic_learner_model.py` 新增 17 项）；前端 `pnpm tsc --noEmit` 0 错、`pnpm vitest run` **65/65 通过**、`pnpm build` 成功。`P4-00` 一键回环启动脚本、`README.md` 同步、`sticky` 审计表头与 `InlineMath` / `normalizeMath` 定界符清理一次达标；`M4-01A` 迁移 `004`、纯函数 `learner_model.py`（BKT + 1PL-IRT $\theta$ + 带滞回 `effective_level` + 多维画像）与纯 Python FSRS-5 + 4 套复习策略预设严守受助不刷分、同会话防刷与短事务纪律。同步签发 `M4-02A` 与 `M4-01B` 并行推进 Track A 合龙。
