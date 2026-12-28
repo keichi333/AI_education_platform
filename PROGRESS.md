@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 4 Track A (M4-01A/M4-02A/M4-01B) 已完成开发与自动化验收（后端 518/518、前端 70/70 全绿）；按负责人决策暂缓 Track B/C，优先推进 UI V2.0 纯色无渐变重设计（P4-UI）与分步 SVG 防重叠自审（P4-SVG）。`
+- **当前阶段**：`Phase 4 Track A 与专项体验优化（P4-UI 纯色无渐变 UI V2.0 + P4-SVG 分步图防重叠自审）已全部验收提交；后端 554/554、前端 75/75 全绿，真浏览器 1440/1280 验收通过；Track B/C 暂缓待指令。`
 - **最后更新**：`2026-12-28`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -72,8 +72,8 @@
 | `M4-01A` | Track A 后端 1/2：迁移 004、BKT + 连续能力 θ + 带滞回动态层次 + 多维画像 + FSRS-5 与 4 套复习预设 | Codex | [M4-01A](docs/tasks/M4-01A-backend-dynamic-learner-model-and-fsrs5.md) | `[x]` 已验收 |
 | `M4-02A` | Track A 后端 2/2：ZPD 连续难度/脚手架匹配、轻量微计划与规划/观测接口融合 | Codex | [M4-02A](docs/tasks/M4-02A-backend-zpd-microplan-and-analytics.md) | `[x]` 已验收 |
 | `M4-01B` | Track A 前端：动态层次演化/能力值/多维画像展示、复习预设切换与观测同步 | Codex | [M4-01B](docs/tasks/M4-01B-frontend-dynamic-profile-and-fsrs-presets.md) | `[x]` 已验收 |
-| `P4-UI` | 专项体验（前端）：UI V2.0 纯色无渐变重设计（对话层次/旁问线程/输入坞）+ 费曼原位收起提示 + SVG 渲染防重叠兜底 | Codex | [P4-UI](docs/tasks/P4-UI-studio-visual-redesign-and-feynman-placeholder.md) | `[ ]` 待派发 |
-| `P4-SVG` | 专项体验（后端）：`step_svg` 中英文文本包围盒防重叠与越界静态自审 + 生成提示词分区约束 | Codex | [P4-SVG](docs/tasks/P4-SVG-backend-step-svg-anti-overlap-validator.md) | `[ ]` 待派发 |
+| `P4-UI` | 专项体验（前端）：UI V2.0 纯色无渐变重设计（对话层次/旁问线程/输入坞）+ 费曼原位收起提示 + SVG 渲染防重叠兜底 | Codex | [P4-UI](docs/tasks/P4-UI-studio-visual-redesign-and-feynman-placeholder.md) | `[x]` 已验收 |
+| `P4-SVG` | 专项体验（后端）：`step_svg` 中英文文本包围盒防重叠与越界静态自审 + 生成提示词分区约束 | Codex | [P4-SVG](docs/tasks/P4-SVG-backend-step-svg-anti-overlap-validator.md) | `[x]` 已验收 |
 | `M4-03A` | Track B 后端：迁移 005、全学科结构化分点量规评分与错因靶向变式出题（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
 | `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
 | `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、跨课程长期档案与大纲修订（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
@@ -162,3 +162,4 @@
 - **2026-12-28 (`P4-SPEC` Phase 4 立项定稿)**：完成指挥官交接与全学科架构复盘，确定 BKT/$\theta$ 与现有 `mastery_score` 双轨共存、保持全学科通用零重型数学库依赖；定稿增量架构 `docs/architecture-v4.md`（Track 0 / A / B / C），同步修正 `docs/architecture-v3.md` CSV 导出口径，签发首批原子工单 `P4-00` 与 `M4-01A`。
 - **2026-12-28 (`P4-00` & `M4-01A` 并行验收通过)**：独立 Review 前后端全部交付文件并复跑全量校验——后端 `uv run ruff check .` 全绿、`uv run pytest` **492/492 通过**（含 `test_dynamic_learner_model.py` 新增 17 项）；前端 `pnpm tsc --noEmit` 0 错、`pnpm vitest run` **65/65 通过**、`pnpm build` 成功。`P4-00` 一键回环启动脚本、`README.md` 同步、`sticky` 审计表头与 `InlineMath` / `normalizeMath` 定界符清理一次达标；`M4-01A` 迁移 `004`、纯函数 `learner_model.py`（BKT + 1PL-IRT $\theta$ + 带滞回 `effective_level` + 多维画像）与纯 Python FSRS-5 + 4 套复习策略预设严守受助不刷分、同会话防刷与短事务纪律。同步签发 `M4-02A` 与 `M4-01B` 并行推进 Track A 合龙。
 - **2026-12-28 (`M4-02A` & `M4-01B` 验收保底 + 切换至 UI V2.0 专项改版)**：独立 Review 全部前后端交付文件并复跑全量校验——后端 `uv run ruff check .` 全绿、`uv run pytest` **518/518 通过**（含 `test_zpd_and_microplan.py` 26 项）；前端 `pnpm tsc --noEmit` 0 错、`pnpm vitest run` **70/70 通过**、`pnpm build` 成功，顺手清理 Next.js 生成的 `frontend/AGENTS.md`。按负责人实测反馈与最新决策：暂缓 Track B/C，将 `docs/frontend-design-spec.md` 升级为 **V2.0（纯色零渐变、清晰对话卡片与动作语义区分、Readwise/Linear 级旁问线程、费曼原位收起提示）**，并并行签发专项工单 `P4-UI`（前端）与 `P4-SVG`（后端分步 SVG 防重叠自审）。
+- **2026-12-28 (`P4-UI` & `P4-SVG` 验收通过 — 真实浏览器实测达标)**：独立 Review 全部前后端交付文件并复跑全量校验——后端 `uv run ruff check .` 全绿、`uv run pytest` **554/554 通过**（含 `test_step_svg_layout.py` 36 项中英文包围盒防重叠/越界与纠错重试测试）；前端 `pnpm tsc --noEmit` 0 错、`pnpm vitest run` **75/75 通过**（含 `studio-surfaces.test.ts` 零渐变防回归、`feynman.test.tsx` 原位收起提示与 `branching.test.tsx` 双向锚点高亮测试）、`pnpm build` 成功。真实浏览器（`1440×900` 与 `1280×800`）复验通过：纯色无渐变三层表面对比鲜明、AI 导师纯白卡片（动作语义竖条+胶囊+折叠决策依据）与柔雾蓝学生气泡层次清晰、深色悬浮划选条与右栏旁问聚焦线程卡及主线 `.branch-mark-active` 双向联动流畅，零横向溢出、零控制台与网络报错。
