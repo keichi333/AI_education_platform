@@ -8,6 +8,47 @@ import { sanitizeAndScopeSvg } from "./svgSanitize";
 
 type Props = { payload: StepSvgPayload; messageId: string; blockId: string };
 
+type Box = { x: number; y: number; width: number; height: number };
+
+function renderedBox(label: SVGTextElement): Box | undefined {
+  // getBBox is in each label's LOCAL space. Nested translates, scales and rotations need
+  // a common viewport before comparing, and the 4px threshold is in display pixels.
+  try {
+    const { x, y, width, height } = label.getBBox();
+    if (!(width > 0 && height > 0)) return;
+    const matrix = label.getScreenCTM?.();
+    if (!matrix) return { x, y, width, height };
+    const corners = [[x,y], [x+width,y], [x,y+height], [x+width,y+height]];
+    const xs = corners.map(([u,v]) => matrix.a*u + matrix.c*v + matrix.e);
+    const ys = corners.map(([u,v]) => matrix.b*u + matrix.d*v + matrix.f);
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs)-Math.min(...xs),
+      height: Math.max(...ys)-Math.min(...ys) };
+  } catch { return; } // Unmounted SVG or a browser without rendered metrics.
+}
+
+function suppressCoveredLabels(svg: SVGSVGElement, current: number, expanded: boolean) {
+  svg.querySelectorAll(".st-overlap-hidden").forEach(n => n.classList.remove("st-overlap-hidden"));
+  if (expanded) return;
+  const labels = Array.from(svg.querySelectorAll("text")).flatMap(node => {
+    if (node.closest(".st-off,defs,clipPath,mask,marker,symbol,pattern,[display='none'],[visibility='hidden'],[opacity='0']")) return [];
+    const box = renderedBox(node);
+    if (!box) return [];
+    const say = Number(node.closest("[data-say]")?.getAttribute("data-say"));
+    return [{ node, box, priority: say > 0 && say < current ? say : Infinity }];
+  }).sort((a,b) => b.priority - a.priority);
+  const kept: Box[] = [];
+  for (const { node, box: a, priority } of labels) {
+    const covered = Number.isFinite(priority) && kept.some(b => {
+      const w = Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x);
+      const h = Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y);
+      return w > 0 && h > 4 && w*h > .22*Math.min(a.width*a.height,b.width*b.height);
+    });
+    // Only hide this label, never remove the group's geometry or the step caption.
+    if (covered) node.classList.add("st-overlap-hidden");
+    else kept.push(a);
+  }
+}
+
 export default function StepSvgViewer({ payload, messageId, blockId }: Props) {
   const [step, setStep] = useState(1);
   const [expanded, setExpanded] = useState(false);
@@ -19,7 +60,7 @@ export default function StepSvgViewer({ payload, messageId, blockId }: Props) {
   useLayoutEffect(() => {
     const el = picture.current;
     function reveal(event: Event) {
-      if ((event.target as Element).closest(".st-off")) setExpanded(true);
+      if ((event.target as Element).closest(".st-off,.st-overlap-hidden")) setExpanded(true);
     }
     el?.addEventListener("branch-return", reveal);
     return () => el?.removeEventListener("branch-return", reveal);
@@ -38,18 +79,31 @@ export default function StepSvgViewer({ payload, messageId, blockId }: Props) {
     const host = picture.current;
     const svg = host?.querySelector("svg");
     if (!host || !svg?.getBBox || expanded || !svg.querySelector(".st-off")) return;
-    const box = svg.viewBox.baseVal;
-    if (!box.height || !svg.getClientRects().length || svg.querySelector('[y$="%"],[height$="%"]')) return;
+    const box = svg.viewBox?.baseVal;
+    if (!box?.height || !svg.getClientRects().length || svg.querySelector('[y$="%"],[height$="%"]')) return;
     const original = box.height;
     host.classList.add("measuring");
     try {
       const bounds = svg.getBBox();
       const bottom = bounds.y + bounds.height - box.y + 24;
       if (bounds.height > 0 && bottom > 0 && bottom < original) box.height = bottom;
-    } finally {
+    } catch { /* Unmeasurable SVG: keep the authored viewBox. */ } finally {
       host.classList.remove("measuring");
     }
     return () => { box.height = original; };
+  }, [markup, current, expanded]);
+
+  useLayoutEffect(() => {
+    const svg = picture.current?.querySelector("svg");
+    if (!svg) return;
+    let active = true;
+    const measure = () => { if (active) suppressCoveredLabels(svg, current, expanded); };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(svg);
+    void document.fonts?.ready.then(measure);
+    document.fonts?.addEventListener?.("loadingdone", measure);
+    return () => { active = false; observer?.disconnect(); document.fonts?.removeEventListener?.("loadingdone", measure); };
   }, [markup, current, expanded]);
 
   if (!markup.__html || !count) return <p className="visual-note">图解暂时无法显示。</p>;

@@ -69,7 +69,7 @@ function Workspace({ pathId, initial, home }: Route & { home: () => void }) {
       void controller.pushRemediation(payload);
     },
   } : undefined;
-  return <StudioShell rightCommand={model.drawer}
+  return <StudioShell rightCommand={model.drawer} onRightClose={model.closeRail}
     connection={<div className="flex items-center gap-4">
       <ObservabilityModal sessionId={data.session.id} />
       <button className="link" onClick={home}>切换课程</button>

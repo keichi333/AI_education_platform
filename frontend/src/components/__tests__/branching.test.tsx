@@ -293,3 +293,27 @@ it("restores saved SVG marks, lazily loads history and reveals the hidden step o
   expect(container.querySelector("tspan.branch-flash")).toBeTruthy();
   expect(container.querySelector(".st-off")).toBeNull();
 });
+
+it("links active and hovered rail cards to their own marks without remounting the source", async () => {
+  const a = branch("1", { kp_id:"a", anchor_type:"text", anchor });
+  const b = branch("2", { kp_id:"a", anchor_type:"text", anchor:{ ...anchor, start:2, end:3, text:"后" } });
+  items.push(a,b);
+  const { container } = render(<Page/>);
+  await waitFor(() => expect(container.querySelectorAll(".branch-mark")).toHaveLength(2));
+  const mark = (id: string) => container.querySelector('.branch-mark[data-branch-id="' + id + '"]')!;
+  const m1 = mark("1"), m2 = mark("2");
+  fireEvent.click(m1);
+  await screen.findByRole("button", {name:"展开全页"});
+  expect(m1.classList.contains("branch-mark-active")).toBe(true);
+  const row = screen.getByText("旁问2").closest("button")!;
+  fireEvent.mouseEnter(row);
+  expect(m2.classList.contains("branch-mark-active")).toBe(true);
+  fireEvent.mouseLeave(row);
+  expect(m2.classList.contains("branch-mark-active")).toBe(false);
+  fireEvent.focus(row);
+  expect(m2.classList.contains("branch-mark-active")).toBe(true);
+  fireEvent.blur(row);
+  fireEvent.click(screen.getByText("学习状态"));
+  expect(container.querySelector(".branch-mark-active")).toBeNull();
+  expect(mark("1")).toBe(m1);
+});

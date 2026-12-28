@@ -4,7 +4,7 @@ import type { Controller, Studio } from "../../lib/useStudio";
 import type { KPStatePublic } from "../../types/tutor";
 
 const markers = {
-  mastered: ["●", "已掌握"], in_progress: ["◐", "学习中"],
+  mastered: ["✓", "已掌握"], in_progress: ["◐", "学习中"],
   recommended_prereq: ["↺", "建议先补前置"], ready: ["○", "待学习"],
   blocked_by_prereq: ["⊘", "需先学习前置"], deferred: ["—", "已暂缓，点击恢复"],
 };

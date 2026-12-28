@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { ArrowUp, Expand } from "lucide-react";
+import { ArrowUp, Check, Expand } from "lucide-react";
 import type { BranchPublic, PushRemediationRequest, StepSvgPayload } from "../../types/tutor";
 import type { Branches } from "../../lib/useBranches";
 import MarkdownMath from "../common/MarkdownMath";
@@ -54,18 +54,22 @@ export function BranchConversation({ model, branch, compact, remediation }: {
   };
   return <section className={compact ? "branch-card" : "branch-full"} aria-label="旁问对话">
     <header className={compact ? undefined : "reading-width"}>
-      <div className="spread">
-        <small>{labels[status]}</small>
-        {compact && <button className="link" onClick={() => model.navigate(id)}><Expand size={14}/>展开全页</button>}
-        {status === "open" && <button className="link" disabled={t.busy || !t.loaded}
-          onClick={() => model.resolve(branch)}>懂了，回主线</button>}
+      <div className="thread-heading">
+        <div className="thread-title"><i role="img" className="thread-dot" data-status={status} aria-label={labels[status]}/>
+          <strong title={branch.title}>{branch.title}</strong></div>
+        <div className="thread-actions">
+        {compact && <button className="icon-button" title="展开全页" onClick={() => model.navigate(id)}><Expand size={14}/><span className="sr-only">展开全页</span></button>}
+        {status === "open" && <button className="primary resolve-pill" disabled={t.busy || !t.loaded}
+          onClick={() => model.resolve(branch)}><Check size={14} aria-hidden="true"/>懂了，回主线</button>}
+        </div>
       </div>
       <blockquote>{"text" in anchor ? anchor.text : <>
         {anchor.widget_title}
-        <small>{Object.entries(anchor.params_snapshot).map(([key,value]) => key + " = " + value).join(" · ")}</small>
+        <span className="snapshot-pills">{Object.entries(anchor.params_snapshot).map(([key,value]) =>
+          <code key={key}>{key} = {String(value)}</code>)}</span>
       </>}</blockquote>
-      {takeaway && <p className="truncate" title={takeaway.one_line_summary}>{takeaway.one_line_summary}</p>}
-      <GapLink branch={branch} remediation={remediation}/>
+      {takeaway && <aside className="takeaway"><small>结论回流</small><p>{takeaway.one_line_summary}</p>
+        <GapLink branch={branch} remediation={remediation}/></aside>}
     </header>
     <div className="branch-reading" ref={reading} onScroll={e => {
       const el = e.currentTarget;
@@ -108,22 +112,28 @@ export default function BranchRailCard({ model, children, remediation }: {
   model: Branches; children: ReactNode; remediation?: Remediation;
 }) {
   const { showBranches, setShowBranches, branches, card, pageId } = model;
+  const openCount = branches.filter(b => b.status === "open").length;
   const top = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (showBranches && card) top.current?.scrollIntoView?.({ block: "start" });
   }, [card, showBranches]);
   return <div ref={top}>
     <div className="branch-tabs">
-      <button aria-pressed={!showBranches} onClick={() => setShowBranches(false)}>学习状态</button>
-      <button aria-pressed={showBranches} onClick={() => setShowBranches(true)}>旁问分支 ({branches.length})</button>
+      <button aria-pressed={!showBranches} onClick={() => { model.closeRail(); setShowBranches(false); }}>学习状态</button>
+      <button aria-pressed={showBranches} onClick={() => setShowBranches(true)} aria-label={"旁问分支 (" + branches.length + ")，" + openCount + " 条未结案"}>
+        <span className="sr-only">旁问分支 ({branches.length})</span><span aria-hidden="true">旁问分支</span>
+        {openCount > 0 && <span className="open-count" aria-hidden="true">{openCount}</span>}</button>
     </div>
     {!showBranches ? children : <>
       {model.error && <p className="notice" role="alert">{model.error}</p>}
       {card && <BranchConversation key={card.id} model={model} branch={card} compact remediation={remediation}/>}
       {!branches.length && !model.error && <p className="text-sm text-(--ink-secondary)">划选讲解中的文字即可旁问。</p>}
       {branches.slice().reverse().map(b => b.id !== card?.id && <div key={b.id}>
-        <button className="branch-row" disabled={pageId === b.id} onClick={() => model.openCard(b)}>
-          <span className="spread"><span className="truncate">{b.title}</span><small>{labels[b.status]}</small></span>
+        <button className="branch-row" disabled={pageId === b.id} onClick={() => model.openCard(b)}
+          onMouseEnter={() => model.setHover(b.id)} onMouseLeave={() => model.setHover(undefined)}
+          onFocus={() => model.setFocus(b.id)} onBlur={() => model.setFocus(undefined)}>
+          <span className="spread"><i role="img" className="thread-dot" data-status={b.status} aria-label={labels[b.status]}/><span className="truncate">{b.title}</span>
+            <small>{model.thread(b.id).loaded ? model.thread(b.id).messages.length : b.message_count} 条消息</small></span>
           {b.takeaway && <small className="truncate" title={b.takeaway.one_line_summary}>{b.takeaway.one_line_summary}</small>}
         </button>
         {pageId !== b.id && <GapLink branch={b} remediation={remediation}/>}

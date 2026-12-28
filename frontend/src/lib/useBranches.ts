@@ -19,6 +19,8 @@ export function useBranches(sessionId: string | undefined, merge: (state: KPStat
   const [threads, setThreads] = useState<Record<string, Thread>>({});
   const [pageId, setPage] = useState("main");
   const [cardId, setCard] = useState<string>();
+  const [hoverId, setHover] = useState<string>();
+  const [focusId, setFocus] = useState<string>();
   const [showBranches, setShowBranches] = useState(false);
   const [drawer, setDrawer] = useState<{ open: boolean }>();
   const [returnTo, setReturnTo] = useState<BranchPublic>();
@@ -82,6 +84,7 @@ export function useBranches(sessionId: string | undefined, merge: (state: KPStat
   }, [page, card, sessionId]);
 
   const openCard = useCallback((b: BranchPublic) => {
+    setHover(undefined); setFocus(undefined);
     setCard(b.id);
     setShowBranches(true);
     setDrawer({ open: true });
@@ -117,6 +120,7 @@ export function useBranches(sessionId: string | undefined, merge: (state: KPStat
   }
 
   function navigate(id: string, target?: BranchPublic) {
+    setHover(undefined); setFocus(undefined);
     setPage(id);
     setCard(undefined);
     setDrawer({ open: false });
@@ -155,7 +159,8 @@ export function useBranches(sessionId: string | undefined, merge: (state: KPStat
     });
   }
 
-  return { branches, page, card, pageId, showBranches, setShowBranches, drawer, returnTo, error, creating,
+  const closeRail = () => { setCard(undefined); setHover(undefined); setFocus(undefined); };
+  return { branches, page, card, closeRail, hoverId, focusId, setHover, setFocus, pageId, showBranches, setShowBranches, drawer, returnTo, error, creating,
     create, openCard, navigate, send, resolve, retry, thread: (id: string) => threads[id] ?? empty,
     edit: (id: string, draft: string) => patch(id, { draft }) };
 }

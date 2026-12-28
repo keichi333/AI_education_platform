@@ -131,3 +131,37 @@ it("opens a branch from the second inline SVG in a completed history message", a
   fireEvent.click(screen.getByLabelText("恢复图解大小"));
   expect(container.querySelector("tspan.branch-mark")).toBe(mark);
 });
+
+it("puts one prompt before a run of masked cards and never reveals them before the inline peek succeeds", async () => {
+  const { data, fetcher } = setup();
+  data.messages.splice(1, 0, { ...data.messages[0], id: "adjacent", content_md: "第二条讲解" });
+  const { container } = render(<Page/>);
+  const button = await screen.findByRole("button", { name: "查看原讲解（计为受助）" });
+  const bar = button.closest(".recall-placeholder")!;
+  expect(container.querySelectorAll(".recall-placeholder")).toHaveLength(1);
+  expect(bar.nextElementSibling?.getAttribute("data-message-id")).toBe("msg");
+  expect(container.querySelector('article[data-message-id="later"]')?.getAttribute("data-clarification")).toBe("true");
+  let confirm!: (response: Response) => void;
+  fetcher.mockReturnValueOnce(new Promise(resolve => { confirm = resolve; }));
+  fireEvent.click(button);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect((bar.nextElementSibling as HTMLElement).hidden).toBe(true);
+  confirm(Response.json({ quiz_id: "q", assistance_used: true }));
+  await waitFor(() => expect(container.querySelector(".recall-placeholder")).toBeNull());
+  expect(screen.getByText("第二条讲解").closest("article")!.hidden).toBe(false);
+});
+
+it("renders mentor action semantics and a collapsed decision separately from the student's bubble", async () => {
+  const { data } = setup(true);
+  data.messages[0].decision = { action: "SOCRATIC_QUESTION", decision_source: "llm_planner",
+    rationale: "根据当前学习目标追问", scaffolding_level: "low", target_difficulty: "medium",
+    allowed_actions: ["SOCRATIC_QUESTION"], visual_mode: "none", kp_id: "a", turn_id: "turn" };
+  data.messages.splice(1, 0, { ...data.messages[0], role: "user", id: "student", content_md: "我的理解", decision:null });
+  render(<Page/>);
+  const article = (await screen.findByText("原讲解")).closest("article")!;
+  expect(article.dataset.action).toBe("SOCRATIC_QUESTION");
+  expect(article.querySelector(".action-pill")?.textContent).toBe("引导提问");
+  expect(article.querySelector("details")!.open).toBe(false);
+  expect(article.querySelector("summary")?.textContent).toBe("决策依据");
+  expect(screen.getByText("我的理解").closest("article")?.className).toBe("student");
+});

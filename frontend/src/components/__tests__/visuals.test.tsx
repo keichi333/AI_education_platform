@@ -203,3 +203,39 @@ it("routes POST SSE block_start and content_block to one anchored diagram withou
   expect(screen.queryByText(/正在绘制分步图解/)).toBeNull();
   expect(screen.getByText("流式正文")).toBeTruthy();
 });
+
+it("measures real text boxes in a common coordinate system and only suppresses sufficiently overlapped history", () => {
+  const labels = '<g data-say="1"><circle r="1"/><text x="0">历史</text><text x="0">错开</text><text x="100">同屏</text><text x="32">边缘</text></g>' +
+    '<text data-say="2" x="0">当前</text><text data-say="3" x="0">将来</text>';
+  const scope = SVGElement.prototype;
+  const bbox = Object.getOwnPropertyDescriptor(scope, "getBBox");
+  const ctm = Object.getOwnPropertyDescriptor(scope, "getScreenCTM");
+  let y = 0;
+  Object.defineProperty(scope, "getBBox", { configurable:true, value(this:SVGElement) {
+    return { x: Number(this.getAttribute("x") ?? 0), y: this.textContent === "当前" ? y : 0, width:40, height:10 };
+  } });
+  Object.defineProperty(scope, "getScreenCTM", { configurable:true, value(this:SVGElement) {
+    return { a:1,b:0,c:0,d:1,e:this.textContent === "错开" ? 100 : this.textContent === "同屏" ? -100 : 0,f:0 };
+  } });
+  try {
+    const {container} = render(<StepSvgViewer payload={{ ...diagram,svg:'<svg viewBox="0 0 200 100">'+labels+'</svg>' }} messageId="m" blockId="bbox"/>);
+    const hidden = (name:string) => screen.getByText(name).classList.contains("st-overlap-hidden");
+    expect(hidden("历史")).toBe(false);
+    fireEvent.click(screen.getByLabelText("下一步"));
+    expect(hidden("历史")).toBe(true);
+    expect(hidden("当前")).toBe(false);
+    expect(hidden("错开")).toBe(false); // identical local box, different viewport position
+    expect(hidden("同屏")).toBe(true); // different local box, same viewport position
+    expect(hidden("边缘")).toBe(false); // 20% overlap is below the strict 22% cutoff
+    expect(container.querySelector("circle")!.closest(".st-overlap-hidden")).toBeNull();
+    expect(screen.getByText("步骤2")).toBeTruthy();
+    fireEvent.click(screen.getByText("全部展开"));
+    expect(container.querySelector(".st-overlap-hidden")).toBeNull();
+    y=6; // four-pixel vertical contact is deliberately not enough
+    fireEvent.click(screen.getByText("分步查看"));
+    expect(hidden("历史")).toBe(false);
+  } finally {
+    if (bbox) Object.defineProperty(scope,"getBBox",bbox); else Reflect.deleteProperty(scope,"getBBox");
+    if (ctm) Object.defineProperty(scope,"getScreenCTM",ctm); else Reflect.deleteProperty(scope,"getScreenCTM");
+  }
+});

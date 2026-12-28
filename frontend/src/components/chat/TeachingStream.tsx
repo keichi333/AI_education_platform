@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronsRight, CornerUpLeft } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, BookOpen, ChevronsRight, CornerUpLeft, GraduationCap } from "lucide-react";
 import FeynmanRecallCard from "../feynman/FeynmanRecallCard";
 import FeynmanDiffView from "../feynman/FeynmanDiffView";
 import type { FeynmanDiffPayload, InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
@@ -18,11 +18,12 @@ function Decision({ value: d }: { value: PublicDecisionSummary }) {
   const source = { llm_planner: "模型规划", guardrail_fastpath: "教学护栏",
     user_intent_fastpath: "学生意图", fallback: "安全降级" };
   return <details className="decision">
-    <summary>本轮教学决策 · {actions[d.action]}</summary>
+    <summary>决策依据</summary>
+    <div className="decision-grid">
     <p>决策来源 · {source[d.decision_source]}　引导强度 · {{low:"低",medium:"中",high:"高"}[d.scaffolding_level]}</p>
     <p>目标难度 · {difficulty[d.target_difficulty]}</p>
     <p>可选动作 · {d.allowed_actions.map(a => actions[a]).join("、")}</p>
-    <p>{d.rationale}</p>
+    <p className="decision-reason">{d.rationale}</p></div>
   </details>;
 }
 
@@ -98,6 +99,11 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
   const recall = data.session.interaction_state === "awaiting_retell" && active_quiz?.assessment_kind === "feynman"
     ? active_quiz : null;
   const promptIndex = recall ? messages.findIndex(m => m.id === recall.message_id) : -1;
+  const waiting = data.session.interaction_state.startsWith("awaiting_") && !!active_quiz;
+  const waitingAt = waiting ? messages.findIndex(m => m.id === active_quiz.message_id) : -1;
+  const masked = (index: number) => !!recall && !recall.assistance_used && index >= 0 &&
+    messages[index].role === "assistant" && messages[index].kp_id === recall.kp_id &&
+    (promptIndex < 0 || index < promptIndex);
   const cards = messages.flatMap(m => m.blocks.filter(b => b.type === "quiz_card"));
   const standalone = active_quiz && data.session.interaction_state === "awaiting_quiz" &&
     !cards.some(b => b.payload.quiz_id === active_quiz.quiz_id);
@@ -186,11 +192,28 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
       previousTop.current = el.scrollTop;
     }}>
       <div className="reading-width" ref={paper}>
-        {messages.map((m, index) => <article key={m.id}
-          hidden={!!recall && !recall.assistance_used && m.role === "assistant" && m.kp_id === recall.kp_id &&
-            (promptIndex < 0 || index < promptIndex)} data-kp={m.kp_id} data-message-id={m.id}
-          className={m.role === "user" ? "student" : "teacher"}>
-          {m.decision && <Decision value={m.decision}/>}
+        {messages.map((m, index) => {
+          const teacher = m.role === "assistant";
+          const action = m.decision?.action;
+          const clarification = teacher && ((waitingAt >= 0 && index > waitingAt && m.kp_id === active_quiz?.kp_id) ||
+            /插播|澄清|题意答疑/.test(m.decision?.rationale ?? ""));
+          const label = clarification ? "插播澄清" : action ?
+            (action === "POP_QUIZ" ? "随堂检验" : action === "REMEDIATE_PREREQ" ? "前置补学" : actions[action])
+            : "导师回应";
+          return <Fragment key={m.id}>
+          {recall && masked(index) && !masked(index - 1) && <div className="recall-placeholder" role="status">
+            <BookOpen aria-hidden="true" size={17}/>
+            <span>费曼回忆模式 · 已暂时收起本知识点先前讲解，请先尝试用自己的话复述</span>
+            <button disabled={busy} onClick={() => controller.peek(recall)}>查看原讲解（计为受助）</button>
+          </div>}
+          <article hidden={masked(index)} data-kp={m.kp_id} data-message-id={m.id}
+            data-action={teacher ? action : undefined} data-clarification={clarification || undefined}
+            className={m.role === "user" ? "student" : teacher ? "teacher" : "system-note"}>
+          {teacher && <header className="turn-header">
+            <div className="turn-role"><span className="mentor-icon" aria-label="AI 导师"><GraduationCap size={16}/></span>
+            <span className="action-pill">{label}</span></div>
+            {m.decision && <Decision value={m.decision}/>}
+          </header>}
           {m.content_md && <MarkdownMath content={m.content_md} isStreaming={m.status === "streaming"}
             messageId={m.id} blockId="body" />}
           {m.blocks.map(b => {
@@ -222,7 +245,8 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
               {loadingLabels[pendingBlock.block_type]}<div className="loading-line"/>
             </div>}
           {["aborted","failed"].includes(m.status) && <small>本轮未完成</small>}
-        </article>)}
+        </article></Fragment>;
+        })}
         {recall && <FeynmanRecallCard quiz={recall} controller={controller}/>}
         {standalone && <QuizCard key={active_quiz.quiz_id} quiz={active_quiz} blockId={active_quiz.quiz_id}
           messageId={active_quiz.message_id ?? active_quiz.quiz_id} controller={controller} canContinue={false}/>}

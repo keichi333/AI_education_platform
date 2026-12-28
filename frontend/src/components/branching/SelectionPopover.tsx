@@ -53,6 +53,17 @@ export default function SelectionPopover({ model, messages, threadId, children }
     return applyBranchHighlights(root.current!, branches.filter(b => b.parent_thread_id === threadId), openCard);
   }, [branches, threadId, active, completed, openCard]);
 
+  // Toggle classes in place: never rebuild React-owned text nodes just to preview a branch.
+  useLayoutEffect(() => {
+    if (!active) return;
+    const marks = root.current!.querySelectorAll<HTMLElement>(".branch-mark");
+    marks.forEach(mark => {
+      const id = mark.dataset.branchId;
+      mark.classList.toggle("branch-mark-active", !!id && model.showBranches &&
+        (id === model.card?.id || id === model.hoverId || id === model.focusId));
+    });
+  }, [active, model.showBranches, model.card?.id, model.hoverId, model.focusId, branches, completed, threadId, openCard]);
+
   const flashed = useRef<typeof returnTo>(undefined);
   useLayoutEffect(() => {
     if (!active || !returnTo || returnTo.parent_thread_id !== threadId || flashed.current === returnTo) return;

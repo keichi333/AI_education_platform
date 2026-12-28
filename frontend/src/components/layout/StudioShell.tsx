@@ -9,9 +9,10 @@ type ShellProps = {
   status: ReactNode;
   rightCommand?: { open: boolean };
   connection?: ReactNode;
+  onRightClose?: () => void;
 };
 
-function Panel({ side, children, command }: { command?: ShellProps["rightCommand"]; side: "left" | "right"; children: ReactNode }) {
+function Panel({ side, children, command, onClose }: { onClose?: () => void; command?: ShellProps["rightCommand"]; side: "left" | "right"; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const lastCommand = useRef(command);
   useLayoutEffect(() => {
@@ -39,7 +40,7 @@ function Panel({ side, children, command }: { command?: ShellProps["rightCommand
         aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
         <Icon size={19} />
       </button>
-      <dialog ref={dialog} className={`drawer ${side}`} aria-label={title}
+      <dialog ref={dialog} onClose={onClose} className={`drawer ${side}`} aria-label={title}
         onClick={event => {
           if (event.target === event.currentTarget || (event.target as Element).closest("nav button, .status-panel button.link")) dialog.current?.close();
         }}>
@@ -67,7 +68,7 @@ function useWide(width: number) {
   return wide;
 }
 
-export function StudioShell({ children, path, status, connection, rightCommand }: ShellProps) {
+export function StudioShell({ children, path, status, connection, rightCommand, onRightClose }: ShellProps) {
   const showLeft = useWide(960);
   const showRight = useWide(1440);
   return (
@@ -77,7 +78,7 @@ export function StudioShell({ children, path, status, connection, rightCommand }
         <BookOpen size="1.55rem" strokeWidth={1.7} className="hidden text-(--accent-primary) sm:block" />
         <h1 className="text-(--accent-primary)">学习工作台</h1>
         <div className="ml-auto">{connection}</div>
-        {!showRight && <Panel side="right" command={rightCommand}>{status}</Panel>}
+        {!showRight && <Panel side="right" command={rightCommand} onClose={onRightClose}>{status}</Panel>}
       </header>
       <aside aria-label="学习路径" className="rail left">{showLeft && path}</aside>
       <main className="min-w-0 overflow-hidden leading-[1.75]">{children}</main>
