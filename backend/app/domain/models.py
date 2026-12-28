@@ -227,8 +227,69 @@ class DifficultyLevel(StrEnum):
     HARD = "hard"
 
 
+DesiredRetention = Annotated[float, Field(ge=0.70, le=0.99)]
+Probability = Annotated[float, Field(ge=0, le=1)]
+Ability = Annotated[float, Field(ge=-2, le=2)]
+
+
+class ReviewStrategyId(StrEnum):
+    DAILY_LONG_TERM = "daily_long_term"
+    EXAM_SPRINT = "exam_sprint"
+    SCIENCE_REASONING = "science_reasoning"
+    MEMORY_INTENSIVE = "memory_intensive"
+
+
+class ReviewStrategyPreset(Model):
+    id: ReviewStrategyId
+    name: str
+    description: str
+    desired_retention: DesiredRetention
+
+
+class CognitiveState(Model):
+    p_mastery: Probability
+    p_transit: Probability
+    p_slip: Probability
+    p_guess: Probability
+    observation_count: Count = 0
+    updated_at: str | None = None
+
+
+class LevelTransition(Model):
+    from_level: LearnerLevel
+    to_level: LearnerLevel
+    theta: Ability
+    reason: str
+    changed_at: str
+
+
+class LearnerDiagnosticsPublic(Model):
+    declared_level: LearnerLevel
+    effective_level: LearnerLevel
+    ability_theta: Ability
+    scaffold_dependency: Probability
+    dominant_error_type: ErrorType | None = None
+    error_distribution: dict[str, int] = Field(default_factory=dict)
+    visual_engagement_count: Count = 0
+    metacognitive_calibration: Probability | None = None
+    level_transitions: list[LevelTransition] = Field(default_factory=list)
+
+
+def _profile_theta(data: dict) -> float:
+    from .learner_model import initial_theta
+
+    return initial_theta(data.get("learner_level", LearnerLevel.BEGINNER))
+
+
 class LearnerProfile(Model):
     learner_level: LearnerLevel = LearnerLevel.BEGINNER
+    effective_level: LearnerLevel = Field(
+        default_factory=lambda data: data.get("learner_level", LearnerLevel.BEGINNER)
+    )
+    ability_theta: Ability = Field(default_factory=_profile_theta)
+    independent_eval_count: Count = 0
+    level_transitions: list[LevelTransition] = Field(default_factory=list)
+    review_strategy_id: ReviewStrategyId = ReviewStrategyId.DAILY_LONG_TERM
     prior_knowledge: str = ""
     teaching_strategy: Literal["teach_first", "probe_first"] = Field(
         default_factory=lambda data: (
@@ -269,6 +330,9 @@ class SessionPublic(_SessionFields):
     """Only session metadata may cross the public boundary."""
 
     learner_level: LearnerLevel = LearnerLevel.BEGINNER
+    effective_level: LearnerLevel = LearnerLevel.BEGINNER
+    ability_theta: Ability = 0.0
+    diagnostics: LearnerDiagnosticsPublic | None = None
 
 
 class Session(_SessionFields):
@@ -279,6 +343,8 @@ class Session(_SessionFields):
         return SessionPublic(
             **self.model_dump(include=set(_SessionFields.model_fields)),
             learner_level=self.learner_profile.learner_level,
+            effective_level=self.learner_profile.effective_level,
+            ability_theta=self.learner_profile.ability_theta,
         )
 
 
@@ -308,10 +374,6 @@ class _StateFields(Model):
     state_version: int = Field(default=1, ge=1)
 
 
-DesiredRetention = Annotated[float, Field(ge=0.70, le=0.99)]
-Probability = Annotated[float, Field(ge=0, le=1)]
-
-
 class _RetentionFields(Model):
     stability_days: float = Field(gt=0, allow_inf_nan=False)
     difficulty: Probability
@@ -324,6 +386,9 @@ class _RetentionFields(Model):
 
 
 class RetentionState(_RetentionFields):
+    algorithm: str = "fsrs5"
+    fsrs_difficulty: float | None = Field(default=None, ge=1, le=10)
+    strategy_id: ReviewStrategyId = ReviewStrategyId.DAILY_LONG_TERM
     interval_index: Count = 0
     consecutive_correct: Count = 0
     consecutive_wrong: Count = 0
@@ -352,6 +417,8 @@ class ReviewTaskPublic(Model):
 
 
 class ReviewQueueResponse(Model):
+    strategy_id: ReviewStrategyId = ReviewStrategyId.DAILY_LONG_TERM
+    available_strategies: list[ReviewStrategyPreset] = Field(default_factory=list)
     path_id: Identifier
     desired_retention: DesiredRetention
     due_count: Count
@@ -431,6 +498,7 @@ class SessionAnalyticsPublic(Model):
 
 
 class KPStatePublic(_StateFields):
+    bkt_p_mastery: Probability | None = None
     annotation: PathNodeAnnotation
     retention: RetentionPublic | None = None
 
@@ -447,6 +515,7 @@ class SelectKpResponse(Model):
 
 
 class KPState(_StateFields):
+    cognitive: dict = Field(default_factory=dict)
     probe_count: Count = 0
     consecutive_explains: Count = 0
     rescue_explain_used: bool = False
@@ -460,6 +529,7 @@ class KPState(_StateFields):
         return KPStatePublic(
             **self.model_dump(include=set(_StateFields.model_fields)),
             annotation=annotation,
+            bkt_p_mastery=self.cognitive.get("p_mastery"),
             retention=project_retention_public(
                 self.retention, self, now or datetime.now(UTC)
             ),

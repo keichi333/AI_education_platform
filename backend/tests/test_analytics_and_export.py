@@ -281,7 +281,14 @@ async def test_mixed_session(env, monkeypatch):
     assert first["active_misconception_count"] == 1
     assert first["independent_attempts"] == 2 and first["assisted_attempts"] == 1
     assert first["qualitative_verified"] and first["learning_stage"] == "mastered"
-    assert first["is_due"] and first["retrievability"] == 0
+    retention = json.loads(
+        sql(env, "SELECT retention_json FROM kp_states WHERE kp_id='kp_1'")[0][0]
+    )
+    elapsed = (
+        Future.now() - datetime.fromisoformat(retention["last_review_at"])
+    ).total_seconds() / 86400
+    expected = (1 + 19 / 81 * elapsed / retention["stability_days"]) ** -0.5
+    assert first["is_due"] and first["retrievability"] == round(expected, 6)
     assert second["retrievability"] is None
     package = (await download(env, "json")).json()
     assert package["analytics"] == body

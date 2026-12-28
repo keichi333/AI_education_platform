@@ -29,9 +29,9 @@ def db_path():
 async def test_migrations(db_path):
     path = db_path
     async with connect_database(path) as db:
-        assert await run_migrations(db) == 3
+        assert await run_migrations(db) == 4
     async with connect_database(path) as db:
-        assert await run_migrations(db) == 3
+        assert await run_migrations(db) == 4
         for name, expected in [
             ("journal_mode", "wal"),
             ("foreign_keys", 1),
@@ -39,7 +39,7 @@ async def test_migrations(db_path):
             ("synchronous", 1),
         ]:
             assert (await db.execute_fetchall(f"PRAGMA {name}"))[0][0] == expected
-        assert len(await db.execute_fetchall("SELECT * FROM schema_migrations")) == 3
+        assert len(await db.execute_fetchall("SELECT * FROM schema_migrations")) == 4
         tables = await db.execute_fetchall(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )
@@ -123,7 +123,7 @@ def test_api_without_key():
         assert response.json() == {
             "status": "ok",
             "model": "deepseek-flash",
-            "db_version": 3,
+            "db_version": 4,
             "llm_configured": False,
         }
         samples = client.get("/api/v1/samples").json()

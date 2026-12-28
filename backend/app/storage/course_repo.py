@@ -13,6 +13,7 @@ from app.domain.dag import (
     compute_path_annotations,
     topological_order,
 )
+from app.domain.learner_model import build_learner_diagnostics
 from app.domain.models import (
     Course,
     CoursePublic,
@@ -25,13 +26,16 @@ from app.domain.models import (
     QuizCardPublic,
     RetentionState,
     ReviewQueueResponse,
+    ReviewStrategyId,
     SelectKpResponse,
+    Session,
     SessionPublic,
 )
 from app.domain.policy import select_next_kp
 from app.domain.scheduler import (
-    DEFAULT_DESIRED_RETENTION,
+    REVIEW_STRATEGY_PRESETS,
     build_review_queue,
+    get_review_strategy,
     rescale_desired_retention,
     validate_desired_retention,
 )
@@ -80,6 +84,7 @@ class _Path:
     path: MasteryPathPublic
     session: SessionPublic
     states: dict[str, KPState]
+    profile: LearnerProfile
 
     @property
     def desired_retention(self) -> float:
@@ -89,7 +94,7 @@ class _Path:
                 for s in self.states.values()
                 if "desired_retention" in s.retention
             ),
-            DEFAULT_DESIRED_RETENTION,
+            get_review_strategy(self.profile.review_strategy_id).desired_retention,
         )
 
     def queue(self, now: datetime) -> ReviewQueueResponse:
@@ -97,6 +102,8 @@ class _Path:
         return ReviewQueueResponse(
             path_id=self.path.id,
             desired_retention=self.desired_retention,
+            strategy_id=self.profile.review_strategy_id,
+            available_strategies=list(REVIEW_STRATEGY_PRESETS.values()),
             due_count=sum(task.is_due for task in items),
             items=items,
         )
@@ -150,7 +157,7 @@ async def load_path(conn, path_id: str, session_id: str | None = None) -> _Path:
     session = await fetch_one(
         conn,
         """SELECT id,path_id,mode,interaction_state,active_kp_id,created_at,updated_at,remediation_stack_json,
-        COALESCE(json_extract(learner_profile_json,'$.learner_level'),'beginner') AS learner_level
+        learner_profile_json
         FROM sessions WHERE path_id=? AND (? IS NULL OR id=?) ORDER BY updated_at DESC,id LIMIT 1""",
         path_id,
         session_id,
@@ -168,11 +175,23 @@ async def load_path(conn, path_id: str, session_id: str | None = None) -> _Path:
             **fields,
             active_misconceptions=json.loads(row["active_misconceptions_json"]),
             retention=json.loads(row["retention_json"]),
+            cognitive=json.loads(row["cognitive_json"]),
         )
         states[state.kp_id] = state
     fields = dict(session)
     fields["remediation_stack"] = json.loads(fields.pop("remediation_stack_json"))
-    return _Path(path, SessionPublic(**fields), states)
+    profile = LearnerProfile.model_validate_json(fields.pop("learner_profile_json"))
+    public = Session(**fields, learner_profile=profile).to_public()
+    evidence = await conn.execute_fetchall(
+        """SELECT kp_id,thread_id,evidence_type,payload_json FROM learning_evidence
+        WHERE session_id=? AND voided=0 AND evidence_type IN
+        ('evaluation_record','behavior_signal','dialogue_signal') ORDER BY created_at,rowid""",
+        (public.id,),
+    )
+    public.diagnostics = build_learner_diagnostics(
+        profile, states, [dict(row) for row in evidence]
+    )
+    return _Path(path, public, states, profile)
 
 
 async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
@@ -230,17 +249,17 @@ class CourseRepository:
                 created_at=now,
                 updated_at=now,
             )
-            session = SessionPublic(
+            session = Session(
                 id=str(uuid4()),
                 path_id=path.id,
                 active_kp_id=ids[0],
-                learner_level=profile.learner_level,
+                learner_profile=profile,
                 created_at=now,
                 updated_at=now,
-            )
-            result = _Path(
-                path, session, {key: KPState(kp_id=key) for key in ids}
-            ).public(course.to_public())
+            ).to_public()
+            states = {key: KPState(kp_id=key) for key in ids}
+            session.diagnostics = build_learner_diagnostics(profile, states, [])
+            result = _Path(path, session, states, profile).public(course.to_public())
             encoded = json.dumps([m.model_dump() for m in modules], ensure_ascii=False)
         async with self.db.write() as conn:
             await conn.execute(
@@ -313,11 +332,25 @@ class CourseRepository:
         return data.queue(now or datetime.now(UTC))
 
     async def update_review_settings(
-        self, path_id: str, desired_retention: float, now: datetime | None = None
+        self,
+        path_id: str,
+        desired_retention: float | None = None,
+        strategy_id: ReviewStrategyId | None = None,
+        now: datetime | None = None,
     ) -> ReviewQueueResponse:
+        if desired_retention is None:
+            if strategy_id is None:
+                raise ValueError("请指定复习策略或目标保持率")
+            desired_retention = get_review_strategy(strategy_id).desired_retention
         validate_desired_retention(desired_retention)
         async with self.db.write() as conn:
             data = await load_path(conn, path_id)
+            if strategy_id is not None:
+                data.profile.review_strategy_id = ReviewStrategyId(strategy_id)
+                await conn.execute(
+                    "UPDATE sessions SET learner_profile_json=? WHERE id=?",
+                    (data.profile.model_dump_json(), data.session.id),
+                )
             now = now or datetime.now(UTC)
             changes = []
             for module in data.path.modules:
@@ -334,6 +367,7 @@ class CourseRepository:
                         kp.type,
                         desired_retention,
                         now,
+                        strategy_id=data.profile.review_strategy_id,
                     )
                     state.retention = updated.model_dump()
                     changes.append((updated.model_dump_json(), path_id, kp.id))

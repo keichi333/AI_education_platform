@@ -305,6 +305,13 @@ def test_learner_profile(api, mode, level, strategy, phrase):
         )
         assert profile == {
             "learner_level": level,
+            "effective_level": level,
+            "ability_theta": {"beginner": -0.6, "intermediate": 0.0, "advanced": 0.6}[
+                level
+            ],
+            "independent_eval_count": 0,
+            "level_transitions": [],
+            "review_strategy_id": "daily_long_term",
             "teaching_strategy": strategy,
             "prior_knowledge": fields["prior_knowledge"],
         }

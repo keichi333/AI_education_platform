@@ -15,6 +15,7 @@ _MIGRATIONS = (
     "001_baseline.sql",
     "002_phase2_branches.sql",
     "003_phase3_remediation_and_srs.sql",
+    "004_phase4_dynamic_modeling.sql",
 )
 
 

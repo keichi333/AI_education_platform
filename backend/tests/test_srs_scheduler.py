@@ -1,5 +1,4 @@
 import json
-import math
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -53,7 +52,7 @@ def test_cold_start_and_decay(kind, days, difficulty):
     assert not state.review_count and not state.last_review_at
     curve = [retrievability(state, NOW + n * DAY) for n in (0, 1, 2, 30)]
     assert curve[0] == 1 and all(a > b for a, b in pairwise(curve))
-    assert curve[1] == pytest.approx(math.exp(-1 / state.stability_days))
+    assert curve[1] == pytest.approx((1 + 19 / 81 / state.stability_days) ** -0.5)
     assert retrievability(state, NOW - DAY) == 1
     assert retrievability(state, NOW.replace(tzinfo=None)) == 1
     assert initial_retention(kind, NOW, 0.99).stability_days == state.stability_days
@@ -241,7 +240,7 @@ async def test_due_review_full_course_and_projection(env):
     rows(env, "UPDATE sessions SET interaction_state='completed'")
     Clock.instant = NOW + 5 * DAY
     queue = (await env.client.get(env.queue)).json()
-    assert queue["due_count"] == 1 and "已到期 2 天" in queue["items"][0]["reason"]
+    assert queue["due_count"] == 1 and "已到期 1 天" in queue["items"][0]["reason"]
     focus = await env.client.post(
         env.path + "/select-kp", json={"kp_id": "kp_1", "action": "focus"}
     )
@@ -276,6 +275,13 @@ async def test_due_procedure_lapse_preserves_mastery_and_issue_time_policy(env):
         f"/api/v1/quizzes/{qid}/submit", json={"request_id": "lapse", "answer": "B"}
     )
     result = response.json()["kp_state"]
+    assert result["bkt_p_mastery"] == before["bkt_p_mastery"]
+    assert (
+        json.loads(rows(env, "SELECT learner_profile_json FROM sessions")[0][0])[
+            "independent_eval_count"
+        ]
+        == 2
+    )
     assert result["learning_stage"] == "mastered"
     assert result["mastery_score"] == before["mastery_score"]
     assert result["retention"]["lapse_count"] == 1
@@ -308,7 +314,10 @@ async def test_replay_clock_is_stable_and_live_snapshot_ages(env):
 
 
 async def test_settings_and_queue(env):
-    assert (await env.client.get(env.queue)).json() == {
+    queue = (await env.client.get(env.queue)).json()
+    assert queue.pop("strategy_id") == "daily_long_term"
+    assert len(queue.pop("available_strategies")) == 4
+    assert queue == {
         "path_id": env.pid,
         "items": [],
         "due_count": 0,

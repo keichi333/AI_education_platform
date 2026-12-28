@@ -13,9 +13,12 @@ from openai import OpenAIError
 from pydantic import Field
 
 from app.domain.grading import deterministic_grade
+from app.domain.learner_model import update_ability_and_level, update_bkt
 from app.domain.mastery import apply_evaluation_update
 from app.domain.models import (
     AssessmentKind,
+    CognitiveState,
+    DifficultyLevel,
     ErrorType,
     EvidenceType,
     GradeResult,
@@ -412,12 +415,11 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
     # at issuance so changing the retention target mid-quiz cannot change scoring.
     retention_only = False
     old = data.states[quiz.kp_id]
-    if (
-        independent
-        and item.turn_id
-        and old.retention
-        and quiz.assessment_kind in SCORING_KINDS
-    ):
+    review_eligible = (
+        quiz.assessment_kind in SCORING_KINDS
+        or quiz.assessment_kind == AssessmentKind.FEYNMAN
+    )
+    if item.turn_id and old.retention and review_eligible:
         retention_only = (
             await fetch_one(
                 conn,
@@ -472,15 +474,47 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
         misconception,
         retention_only=retention_only,
     )
-    retention_json = None
-    if (
-        independent
-        and grade.verdict != Verdict.UNGRADED
-        and (
-            quiz.assessment_kind in SCORING_KINDS
-            or quiz.assessment_kind == AssessmentKind.FEYNMAN
+    instant = datetime.fromisoformat(now)
+    if not retention_only:
+        cognitive = update_bkt(
+            CognitiveState.model_validate(old.cognitive) if old.cognitive else None,
+            kp.type,
+            data.profile.learner_level,
+            grade.verdict,
+            is_independent=independent,
+            now=instant,
         )
-    ):
+        state.cognitive = cognitive.model_dump()
+        decision = await fetch_one(
+            conn,
+            "SELECT json_extract(decision_json,'$.target_difficulty') FROM teaching_turns WHERE id=? AND session_id=?",
+            item.turn_id,
+            item.session_id,
+        )
+        difficulty = decision[0] if decision and decision[0] else DifficultyLevel.MEDIUM
+        profile, transition = update_ability_and_level(
+            data.profile,
+            grade.verdict,
+            is_independent=independent,
+            difficulty=DifficultyLevel(difficulty),
+            now=instant,
+        )
+        if profile != data.profile:
+            await conn.execute(
+                "UPDATE sessions SET learner_profile_json=? WHERE id=?",
+                (profile.model_dump_json(), item.session_id),
+            )
+            data.profile = profile
+        if transition:
+            await insert_evidence(
+                conn,
+                item.evidence(
+                    EvidenceType.INTERVENTION_LOG,
+                    {"event": "level_adjusted", **transition.model_dump(mode="json")},
+                ),
+            )
+    retention_json = None
+    if independent and review_eligible:
         previous = (
             RetentionState.model_validate(old.retention)
             if "stability_days" in old.retention
@@ -490,18 +524,20 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
             previous,
             kp.type,
             grade.verdict,
-            now=datetime.fromisoformat(now),
+            now=instant,
             desired_retention=data.desired_retention,
+            strategy_id=data.profile.review_strategy_id,
         )
         state.retention = scheduled.model_dump()
         retention_json = scheduled.model_dump_json()
     fields = state.model_dump(
-        mode="json", exclude={"retention", "active_misconceptions"}
+        mode="json", exclude={"retention", "cognitive", "active_misconceptions"}
     )
     fields.update(
         path_id=item.path_id,
         previous_version=old.state_version,
         retention_json=retention_json,
+        cognitive_json=json.dumps(state.cognitive),
         updated_at=now,
         misconceptions=json.dumps(
             [m.model_dump() for m in state.active_misconceptions], ensure_ascii=False
@@ -513,6 +549,7 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
         independent_successes=:independent_successes,independent_application_successes=:independent_application_successes,
         assisted_attempts=:assisted_attempts,consecutive_failures=:consecutive_failures,
         consecutive_explains=:consecutive_explains,rescue_explain_used=:rescue_explain_used,
+        cognitive_json=:cognitive_json,
         retention_json=COALESCE(:retention_json,retention_json),
         active_misconceptions_json=:misconceptions,state_version=:state_version,updated_at=:updated_at
         WHERE path_id=:path_id AND kp_id=:kp_id AND state_version=:previous_version""",

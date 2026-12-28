@@ -10,19 +10,87 @@ from .models import (
     LearningStage,
     RetentionPublic,
     RetentionState,
+    ReviewStrategyId,
+    ReviewStrategyPreset,
     ReviewTaskPublic,
     Verdict,
 )
 
 DEFAULT_DESIRED_RETENTION = 0.90
 SAME_SESSION_DAYS = 0.25
-INTERVAL_SEQUENCES = {
-    KnowledgeType.MEMORY: (0, 1, 3, 7, 14, 30, 60),
-    KnowledgeType.CONCEPT: (3, 7, 14, 30),
-    KnowledgeType.PROCEDURE: (3, 7, 14),
-    KnowledgeType.DESIGN: (14, 28),
+
+FSRS_FACTOR = 19 / 81
+FSRS_DECAY = -0.5
+# FSRS-5 default parameters (open-spaced-repetition/fsrs4anki, The Algorithm).
+_W = (
+    0.40255,
+    1.18385,
+    3.173,
+    15.69105,
+    7.1949,
+    0.5345,
+    1.4604,
+    0.0046,
+    1.54575,
+    0.1192,
+    1.01925,
+    1.9395,
+    0.11,
+    0.29605,
+    2.2698,
+    0.2315,
+    2.9898,
+    0.51655,
+    0.6621,
+)
+_RATING = {Verdict.INCORRECT: 1, Verdict.PARTIAL: 2, Verdict.CORRECT: 3}
+_COLD_DAYS = {
+    KnowledgeType.MEMORY: 0,
+    KnowledgeType.CONCEPT: 3,
+    KnowledgeType.PROCEDURE: 3,
+    KnowledgeType.DESIGN: 14,
 }
-_PRIORITY = {kind: rank for rank, kind in enumerate(INTERVAL_SEQUENCES, 2)}
+_PRIORITY = {kind: rank for rank, kind in enumerate(_COLD_DAYS, 2)}
+REVIEW_STRATEGY_PRESETS = {
+    key: ReviewStrategyPreset(
+        id=key, name=name, description=description, desired_retention=target
+    )
+    for key, name, description, target in (
+        (ReviewStrategyId.DAILY_LONG_TERM, "日常长期", "按标准间隔安排长期复习", 0.90),
+        (ReviewStrategyId.EXAM_SPRINT, "考前冲刺", "缩短全部知识点的复习间隔", 0.95),
+        (
+            ReviewStrategyId.SCIENCE_REASONING,
+            "理科推理",
+            "延长概念和程序类知识点的复习间隔",
+            0.88,
+        ),
+        (
+            ReviewStrategyId.MEMORY_INTENSIVE,
+            "记忆强化",
+            "缩短记忆类知识点的复习间隔",
+            0.92,
+        ),
+    )
+}
+
+
+def get_review_strategy(strategy_id: ReviewStrategyId) -> ReviewStrategyPreset:
+    return REVIEW_STRATEGY_PRESETS[ReviewStrategyId(strategy_id)]
+
+
+def _multiplier(strategy: ReviewStrategyId, kind: KnowledgeType) -> float:
+    if strategy == ReviewStrategyId.EXAM_SPRINT:
+        return 0.65
+    if strategy == ReviewStrategyId.SCIENCE_REASONING and kind in (
+        KnowledgeType.CONCEPT,
+        KnowledgeType.PROCEDURE,
+    ):
+        return 1.15
+    if strategy == ReviewStrategyId.MEMORY_INTENSIVE and kind == KnowledgeType.MEMORY:
+        return 0.80
+    return 1.0
+
+
 _DIFFICULTY = {
     KnowledgeType.MEMORY: 0.3,
     KnowledgeType.CONCEPT: 0.4,
@@ -45,18 +113,60 @@ def validate_desired_retention(target: float) -> None:
         raise ValueError("目标保持率须在 0.70 至 0.99 之间")
 
 
-def _prior(days: float) -> float:
-    # Calibrate priors at 90%. A user's target changes deadlines, never stability.
-    return max(0.5, days / -math.log(DEFAULT_DESIRED_RETENTION))
+def _interval(
+    stability: float, target: float, strategy: ReviewStrategyId, kind: KnowledgeType
+) -> float:
+    return stability / FSRS_FACTOR * (target**-2 - 1) * _multiplier(strategy, kind)
 
 
 def _deadline(state: RetentionState, kp_type: KnowledgeType, anchor: datetime) -> str:
-    days = -math.log(state.desired_retention) * state.stability_days
-    if not state.review_count and INTERVAL_SEQUENCES[kp_type][0] == 0:
+    days = _interval(
+        state.stability_days, state.desired_retention, state.strategy_id, kp_type
+    )
+    if not state.review_count and not _COLD_DAYS[kp_type]:
         days = 0
-    elif state.scheduled_after_failure:
-        days *= 0.5
     return (anchor + timedelta(days=days)).isoformat()
+
+
+def _initial_difficulty(rating: int) -> float:
+    return min(10.0, max(1.0, _W[4] - math.exp(_W[5] * (rating - 1)) + 1))
+
+
+def _difficulty(state: RetentionState) -> float:
+    return state.fsrs_difficulty or (state.difficulty * 9 + 1)
+
+
+def _next_parameters(
+    previous: RetentionState, rating: int, recall: float, elapsed: float
+) -> tuple[float, float]:
+    w = _W
+    if not previous.last_review_at:
+        return _initial_difficulty(rating), w[rating - 1]
+    d, s = _difficulty(previous), previous.stability_days
+    damped = d - w[6] * (rating - 3) * (10 - d) / 9
+    difficulty = w[7] * _initial_difficulty(4) + (1 - w[7]) * damped
+    if elapsed < SAME_SESSION_DAYS:
+        # Good repeats are handled by the caller. Hard/Again can shorten the interval.
+        stability = s * math.exp(w[17] * (rating - 3 + w[18]))
+    elif rating == 1:
+        lapse = (
+            w[11]
+            * d ** (-w[12])
+            * ((s + 1) ** w[13] - 1)
+            * math.exp(w[14] * (1 - recall))
+        )
+        stability = min(lapse, s / math.exp(w[17] * w[18]))
+    else:
+        hard_penalty = w[15] if rating == 2 else 1.0
+        gain = (
+            math.exp(w[8])
+            * (11 - d)
+            * s ** (-w[9])
+            * math.expm1(w[10] * (1 - recall))
+            * hard_penalty
+        )
+        stability = s * (1 + gain)
+    return min(10.0, max(1.0, difficulty)), min(36500.0, max(0.01, stability))
 
 
 def initial_retention(
@@ -66,7 +176,7 @@ def initial_retention(
 ) -> RetentionState:
     now = _utc(now)
     state = RetentionState(
-        stability_days=_prior(INTERVAL_SEQUENCES[kp_type][0]),
+        stability_days=max(0.5, _COLD_DAYS[kp_type]),
         difficulty=_DIFFICULTY[kp_type],
         retrievability=1.0,
         desired_retention=desired_retention,
@@ -79,7 +189,7 @@ def initial_retention(
 def retrievability(state: RetentionState, now: datetime) -> float:
     anchor = state.last_review_at or state.last_scheduled_at
     elapsed = max(0.0, (_utc(now) - _parse(anchor)) / _DAY) if anchor else 0.0
-    return math.exp(-elapsed / state.stability_days)
+    return (1 + FSRS_FACTOR * elapsed / state.stability_days) ** FSRS_DECAY
 
 
 def schedule_review(
@@ -88,11 +198,14 @@ def schedule_review(
     verdict: Verdict,
     *,
     now: datetime,
-    desired_retention: float = DEFAULT_DESIRED_RETENTION,
+    desired_retention: float | None = None,
+    strategy_id: ReviewStrategyId = ReviewStrategyId.DAILY_LONG_TERM,
 ) -> RetentionState | None:
     verdict = Verdict(verdict)
     if verdict == Verdict.UNGRADED:
         return state
+    if desired_retention is None:
+        desired_retention = get_review_strategy(strategy_id).desired_retention
     validate_desired_retention(desired_retention)
     now = _utc(now)
     previous = state or initial_retention(kp_type, now, desired_retention)
@@ -108,39 +221,30 @@ def schedule_review(
         # Keep the durable schedule anchor, difficulty, round and deadline intact.
         return result
 
-    intervals = INTERVAL_SEQUENCES[kp_type]
-    recall = retrievability(previous, now)
+    result.strategy_id = strategy_id
+    result.algorithm = "fsrs5"
+    result.desired_retention = desired_retention
     result.last_scheduled_at = now.isoformat()
     result.scheduled_after_failure = verdict != Verdict.CORRECT
+    d, result.stability_days = _next_parameters(
+        previous, _RATING[verdict], retrievability(previous, now), elapsed
+    )
+    result.fsrs_difficulty = d
+    result.difficulty = (d - 1) / 9
     if verdict == Verdict.CORRECT:
         result.consecutive_correct += 1
         result.consecutive_wrong = 0
-        result.difficulty = max(0.05, previous.difficulty - 0.03)
-        if last:
-            result.interval_index = min(previous.interval_index + 1, len(intervals) - 1)
-            # Use the next prior as a soft target, not a floor after a lapse.
-            effort = 1 - recall
-            spacing = min(elapsed / previous.stability_days, 4.0)
-            gain = (1 - result.difficulty) * (0.8 + effort + 0.15 * spacing)
-            adaptive = previous.stability_days * (1 + gain)
-            prior = _prior(intervals[result.interval_index])
-            result.stability_days = min(
-                36500, adaptive + 0.25 * max(0, min(prior, adaptive * 2) - adaptive)
-            )
-        elif intervals[0] == 0:
-            # The initial zero-day memory check has just been completed.
-            result.interval_index = 1
-            result.stability_days = _prior(intervals[1])
+        result.interval_index += 1
     else:
-        partial = verdict == Verdict.PARTIAL
-        result.lapse_count += 1
         result.consecutive_correct = 0
         result.consecutive_wrong += 1
         result.interval_index = max(0, previous.interval_index - 1)
-        result.difficulty = min(0.95, previous.difficulty + (0.05 if partial else 0.1))
-        factor = (0.8 if partial else 0.55) - 0.2 * recall
-        result.stability_days = max(0.05, previous.stability_days * factor)
+        result.lapse_count += 1
     result.next_review_at = _deadline(result, kp_type, now)
+    if last and elapsed < SAME_SESSION_DAYS and previous.next_review_at:
+        result.next_review_at = min(
+            previous.next_review_at, result.next_review_at, key=_parse
+        )
     return result
 
 
@@ -166,7 +270,7 @@ def project_retention_public(
     state = RetentionState.model_validate(retention_dict)
     return RetentionPublic(
         stability_days=state.stability_days,
-        difficulty=state.difficulty,
+        difficulty=(_difficulty(state) - 1) / 9,
         desired_retention=state.desired_retention,
         next_review_at=state.next_review_at,
         last_review_at=state.last_review_at,
@@ -184,15 +288,25 @@ def rescale_desired_retention(
     kp_type: KnowledgeType,
     desired_retention: float,
     now: datetime,
+    strategy_id: ReviewStrategyId = ReviewStrategyId.DAILY_LONG_TERM,
 ) -> RetentionState:
     validate_desired_retention(desired_retention)
-    result = state.model_copy(update={"desired_retention": desired_retention})
+    result = state.model_copy(
+        update={
+            "desired_retention": desired_retention,
+            "strategy_id": strategy_id,
+            "algorithm": "fsrs5",
+            "fsrs_difficulty": _difficulty(state),
+        }
+    )
     anchor = state.last_scheduled_at or state.last_review_at
     if anchor:
         result.next_review_at = _deadline(result, kp_type, _parse(anchor))
     elif state.next_review_at and _parse(state.next_review_at) > _utc(now):
         remaining = _parse(state.next_review_at) - _utc(now)
-        ratio = math.log(desired_retention) / math.log(state.desired_retention)
+        ratio = _interval(1, desired_retention, strategy_id, kp_type) / _interval(
+            1, state.desired_retention, state.strategy_id, kp_type
+        )
         result.next_review_at = (_utc(now) + remaining * ratio).isoformat()
     return result
 
