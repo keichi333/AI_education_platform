@@ -4,12 +4,18 @@ from typing import Literal
 
 from openai import OpenAIError
 
+from app.domain.learner_model import (
+    initial_theta,
+    learner_model_summary,
+    select_zpd_difficulty,
+)
 from app.domain.models import (
     DecisionSource,
     DifficultyLevel,
     KPState,
     LearnerLevel,
     LearnerProfile,
+    LearningStage,
     Model,
     PedagogicalDecision,
     PolicyConstraints,
@@ -31,15 +37,11 @@ from app.engine.llm_client import LLMCallOptions, LLMClient
 
 
 def difficulty(
-    profile: LearnerProfile, state: KPState
+    profile: LearnerProfile, state: KPState, scaffold_dependency: float = 0.0
 ) -> tuple[DifficultyLevel, ScaffoldingLevel]:
-    if state.consecutive_failures >= 2:
-        return DifficultyLevel.EASY, ScaffoldingLevel.HIGH
-    if state.mastery_score >= 0.80 or profile.learner_level == LearnerLevel.ADVANCED:
-        return DifficultyLevel.HARD, ScaffoldingLevel.LOW
-    if profile.learner_level == LearnerLevel.BEGINNER and state.mastery_score < 0.55:
-        return DifficultyLevel.EASY, ScaffoldingLevel.HIGH
-    return DifficultyLevel.MEDIUM, ScaffoldingLevel.MEDIUM
+    return select_zpd_difficulty(
+        profile, state, scaffold_dependency=scaffold_dependency
+    )
 
 
 def constraints_for(
@@ -151,16 +153,21 @@ def align_plan(
         return Alignment(
             A.FEYNMAN_RETELL, none, mode, rationale="用自己的话梳理关键关系。"
         )
-    elif student_intent == I.READY_TO_ADVANCE and mode == "teach":
-        if A.ADVANCE_NEXT in allowed:
+    elif student_intent in (I.CLAIM_UNDERSTOOD, I.READY_TO_ADVANCE) and mode == "teach":
+        claim = student_intent == I.CLAIM_UNDERSTOOD
+        if not claim and A.ADVANCE_NEXT in allowed:
             return Alignment(
                 A.ADVANCE_NEXT, none, mode, rationale="已达掌握标准，进入下一节。"
             )
         checks = (A.FEYNMAN_RETELL, A.POP_QUIZ, A.SOCRATIC_QUESTION, A.DIAGNOSE_PROBE)
+        candidates = (action, recommended, *checks) if claim else (recommended, *checks)
         action = next(
-            (a for a in (recommended, *checks) if a in checks and a in allowed),
+            (a for a in candidates if a in checks and a in allowed),
             recommended,
         )
+        if claim:
+            reason = "用一次简短检验确认理解。" if action in checks else None
+            return Alignment(action, none, mode, rationale=reason)
         return Alignment(
             action,
             none,
@@ -226,7 +233,28 @@ async def plan(
     recommended = constraints.recommended_action
     if recommended not in allowed:
         raise ValueError("No legal teaching action")
-    target, scaffold = difficulty(profile, state)
+    model = summary.get("learner_model")
+    if model is None:
+        model = learner_model_summary(profile, state)
+        summary = {**summary, "learner_model": model}
+    dependency = model.get("scaffold_dependency", 0.0)
+    target, scaffold = difficulty(profile, state, dependency)
+    # Preserve the declared entry placement only before any learner observations.
+    if (
+        state.learning_stage == LearningStage.NOT_STARTED
+        and not state.turns_spent
+        and not state.cognitive
+        and not state.mastery_score
+        and not state.consecutive_failures
+        and not profile.independent_eval_count
+        and not dependency
+        and profile.ability_theta == initial_theta(profile.learner_level)
+        and profile.effective_level == profile.learner_level
+    ):
+        if profile.effective_level == LearnerLevel.ADVANCED:
+            target, scaffold = DifficultyLevel.HARD, ScaffoldingLevel.LOW
+        elif profile.effective_level == LearnerLevel.INTERMEDIATE:
+            target, scaffold = DifficultyLevel.MEDIUM, ScaffoldingLevel.MEDIUM
     proposal = PedagogicalDecision(
         action=recommended,
         scaffolding_level=scaffold,

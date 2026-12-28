@@ -39,6 +39,8 @@ _EVENTS = frozenset(
         "hint_used",
         "retell_peeked",
         "clarification",
+        "claim_understood",
+        "level_adjusted",
     }
 )
 # Titles and KP labels may come from user-supplied headings.
@@ -213,6 +215,7 @@ class AnalyticsRepository:
                 type=points[s.kp_id].type,
                 learning_stage=s.learning_stage,
                 mastery_score=s.mastery_score,
+                bkt_p_mastery=s.bkt_p_mastery,
                 qualitative_verified=s.qualitative_verified,
                 independent_attempts=s.independent_attempts,
                 assisted_attempts=s.assisted_attempts,
@@ -248,11 +251,28 @@ class AnalyticsRepository:
             remediation_pop_count=events["remediation_popped"],
             due_review_count=sum(k.is_due for k in snapshots),
         )
+        diagnostics = data.session.diagnostics
+        if diagnostics and diagnostics.level_transitions:
+            # Apply the same credential filtering to free text in historical profiles.
+            diagnostics = diagnostics.model_copy(
+                update={
+                    "level_transitions": [
+                        t.model_copy(
+                            update={
+                                "reason": _label(t.reason),
+                                "changed_at": _label(t.changed_at),
+                            }
+                        )
+                        for t in diagnostics.level_transitions
+                    ]
+                }
+            )
         analytics = SessionAnalyticsPublic(
             session_id=session_id,
             path_id=data.path.id,
             course_title=_label(course["title"]),
             learner_level=data.session.learner_level,
+            learner_diagnostics=diagnostics,
             path_progress_pct=selection.path_progress_pct,
             summary=summary,
             turn_timeline=timeline,

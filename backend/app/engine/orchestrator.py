@@ -6,11 +6,13 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from openai import OpenAIError
 
 from app.domain.dag import find_unmastered_prerequisites, topological_order
+from app.domain.learner_model import build_micro_plan, learner_model_summary
 from app.domain.models import (
     AssessmentKind,
     DecisionSource,
@@ -190,6 +192,12 @@ class TeachingOrchestrator:
         modules = data.path.modules
         points = {kp.id: kp for m in modules for kp in m.knowledge_points}
         kp = points[turn.kp_id]
+        # Conversational grading may have changed the profile since this turn began.
+        turn.profile = data.profile
+        # One planning turn is the lifetime of a suggestion. Recompute from current evidence.
+        turn.profile.micro_plan = build_micro_plan(
+            kp, data.states[kp.id], turn.profile, datetime.now(UTC)
+        )
         waiting = waiting_state(turn.pending.assessment_kind) if turn.pending else None
         rules = planner.constraints_for(
             kp,
@@ -216,12 +224,24 @@ class TeachingOrchestrator:
             turn.mode = "clarify"
 
         context = {}
-        summary = {}
-        if turn.pending:
-            context = {"question": turn.pending.prompt_md, "student_message": content}
-        elif not turn.text or turn.retell_grade:
+        if turn.pending or (turn.text and not turn.retell_grade):
+            summary = {
+                "learner_model": learner_model_summary(
+                    turn.profile, data.states[kp.id], data.session.diagnostics
+                )
+            }
+            if turn.pending:
+                context = {
+                    "question": turn.pending.prompt_md,
+                    "student_message": content,
+                }
+        else:
             ctx = await self.memory.build_turn_context(
-                turn.session_id, turn.path_id, kp.id, turn.thread_id
+                turn.session_id,
+                turn.path_id,
+                kp.id,
+                turn.thread_id,
+                micro_plan=turn.profile.micro_plan,
             )
             summary = ctx.planner_summary
             context = ctx.executor_context

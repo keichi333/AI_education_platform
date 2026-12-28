@@ -96,6 +96,8 @@ def execution_messages(
         "clarify": prompts.CLARIFY,
         "redirect": prompts.REDIRECT,
     }.get(mode, prompts.ACTIONS[decision.action])
+    if profile.micro_plan:
+        instruction += "\nmicro_plan 仅供参考，只执行本轮指定动作，遵守 mandatory_guidance，不提前执行后续步骤。"
     if decision.visual_mode != VisualMode.NONE:
         instruction += (
             "\n系统将在正文后另行渲染视觉组件。正文只用 2–4 句介绍核心关系和观察重点，"

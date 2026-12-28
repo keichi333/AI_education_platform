@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from pydantic import Field
 
+from app.domain.learner_model import build_micro_plan
 from app.domain.mastery import apply_exposure_update, apply_probe_update
 from app.domain.models import (
     ChatMessagePublic,
@@ -22,6 +23,7 @@ from app.domain.models import (
     QuizContract,
     RemediationReason,
     SessionPublic,
+    StudentTurnIntent,
 )
 from app.domain.models import TeachingAction as A
 from app.engine.prompts import PROMPT_VERSION
@@ -446,6 +448,15 @@ async def _record_action(conn, turn, data):
             },
         ),
     )
+    if turn.student_intent == StudentTurnIntent.CLAIM_UNDERSTOOD:
+        await insert_evidence(
+            conn,
+            Evidence(
+                **fields,
+                evidence_type=EvidenceType.DIALOGUE_SIGNAL,
+                payload={"event": "claim_understood"},
+            ),
+        )
     if (
         turn.mode == "clarify"
         and waiting_state(turn.pending.assessment_kind) == "awaiting_quiz"
@@ -556,6 +567,28 @@ async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
                     "UPDATE sessions SET active_kp_id=? WHERE id=?",
                     (turn.next_id, turn.session_id),
                 )
+        # Merge only the suggestion: grading or review settings may have changed the profile.
+        plan = turn.profile.micro_plan
+        destination = turn.remediation_target or turn.next_id
+        if destination and destination != turn.kp_id:
+            kp = next(
+                k
+                for m in data.path.modules
+                for k in m.knowledge_points
+                if k.id == destination
+            )
+            plan = build_micro_plan(
+                kp,
+                data.states[destination],
+                data.profile,
+                datetime.fromisoformat(completed_at),
+            )
+        if plan and turn.mode in ("teach", "review"):
+            await conn.execute(
+                """UPDATE sessions SET learner_profile_json=json_set(
+                    learner_profile_json,'$.micro_plan',json(?)) WHERE id=?""",
+                (plan.model_dump_json(), turn.session_id),
+            )
         pending = quiz or turn.pending
         state = (
             waiting_state(pending.assessment_kind)

@@ -190,4 +190,6 @@ class MemoryRepository:
             dict(feedback) if feedback else None,
             takeaways,
             bool(previous and previous["widget"]),
+            data.profile,
+            data.session.diagnostics,
         )

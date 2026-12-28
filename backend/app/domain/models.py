@@ -104,6 +104,7 @@ class StudentTurnIntent(StrEnum):
     REQUEST_WIDGET = "request_widget"
     REQUEST_PRACTICE = "request_practice"
     REQUEST_RETELL = "request_retell"
+    CLAIM_UNDERSTOOD = "claim_understood"
     READY_TO_ADVANCE = "ready_to_advance"
     OFF_TOPIC = "off_topic"
     SEEK_ANSWER = "seek_answer"
@@ -281,7 +282,15 @@ def _profile_theta(data: dict) -> float:
     return initial_theta(data.get("learner_level", LearnerLevel.BEGINNER))
 
 
+class MicroPlan(Model):
+    kp_id: Identifier
+    steps: list[TeachingAction] = Field(min_length=1, max_length=3)
+    rationale: str = ""
+    updated_at: str
+
+
 class LearnerProfile(Model):
+    micro_plan: MicroPlan | None = None
     learner_level: LearnerLevel = LearnerLevel.BEGINNER
     effective_level: LearnerLevel = Field(
         default_factory=lambda data: data.get("learner_level", LearnerLevel.BEGINNER)
@@ -472,6 +481,7 @@ class TurnAuditPublic(Model):
 
 
 class KPSnapshotAnalyticsPublic(Model):
+    bkt_p_mastery: Probability | None = None
     kp_id: Identifier
     name: str
     type: KnowledgeType
@@ -486,6 +496,7 @@ class KPSnapshotAnalyticsPublic(Model):
 
 
 class SessionAnalyticsPublic(Model):
+    learner_diagnostics: LearnerDiagnosticsPublic | None = None
     session_id: Identifier
     path_id: Identifier
     course_title: str

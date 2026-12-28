@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from app.domain.learner_model import learner_model_summary
+from app.domain.models import MicroPlan
 from app.storage.branch_repo import BranchRepository
 from app.storage.memory_repo import MemoryRepository
 
@@ -29,7 +31,13 @@ class MemoryService:
         return await self.repo.list_scoring_attempts(path_id, kp_id)
 
     async def build_turn_context(
-        self, session_id: str, path_id: str, kp_id: str, thread_id: str = "main"
+        self,
+        session_id: str,
+        path_id: str,
+        kp_id: str,
+        thread_id: str = "main",
+        *,
+        micro_plan: MicroPlan | None = None,
     ) -> TurnContext:
         (
             kp,
@@ -39,10 +47,15 @@ class MemoryService:
             feedback,
             takeaways,
             previous_widget,
+            profile,
+            diagnostics,
         ) = await self.repo.context_data(session_id, path_id, kp_id, thread_id)
         recent = messages[-4:]
         latest_user = next((m for m in reversed(recent) if m["role"] == "user"), None)
+        if micro_plan is not None:
+            profile.micro_plan = micro_plan
         summary = {
+            "learner_model": learner_model_summary(profile, state, diagnostics),
             "kp_id": kp.id,
             "name": kp.name,
             "type": kp.type,

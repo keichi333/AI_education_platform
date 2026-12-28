@@ -281,7 +281,14 @@ class CourseRepository:
             await conn.execute(
                 """INSERT INTO sessions(id,path_id,active_kp_id,created_at,updated_at,learner_profile_json)
                 VALUES(?,?,?,?,?,?)""",
-                (session.id, path.id, ids[0], now, now, profile.model_dump_json()),
+                (
+                    session.id,
+                    path.id,
+                    ids[0],
+                    now,
+                    now,
+                    profile.model_dump_json(exclude_none=True),
+                ),
             )
         return result
 

@@ -5,19 +5,25 @@ import math
 from collections import Counter
 from datetime import datetime
 
+from .mastery import is_kp_mastered
 from .models import (
     CognitiveState,
     DifficultyLevel,
     ErrorType,
     EvidenceType,
+    KnowledgePoint,
     KnowledgeType,
     KPState,
     LearnerDiagnosticsPublic,
     LearnerLevel,
     LearnerProfile,
+    LearningStage,
     LevelTransition,
+    MicroPlan,
+    ScaffoldingLevel,
     Verdict,
 )
+from .models import TeachingAction as A
 
 _PARAMS = {
     KnowledgeType.MEMORY: (0.22, 0.10, 0.22),
@@ -41,6 +47,97 @@ _DIFFICULTY = {
     DifficultyLevel.HARD: 0.6,
 }
 _SCORE = {Verdict.CORRECT: 1.0, Verdict.PARTIAL: 0.5, Verdict.INCORRECT: 0.0}
+
+
+def _pass_probability(theta: float, difficulty: DifficultyLevel) -> float:
+    return 1 / (1 + math.exp(_DIFFICULTY[difficulty] - theta))
+
+
+def select_zpd_difficulty(
+    profile: LearnerProfile, state: KPState, *, scaffold_dependency: float = 0.0
+) -> tuple[DifficultyLevel, ScaffoldingLevel]:
+    if state.consecutive_failures >= 2:
+        return DifficultyLevel.EASY, ScaffoldingLevel.HIGH
+    target = min(
+        _DIFFICULTY,
+        key=lambda level: abs(_pass_probability(profile.ability_theta, level) - 0.75),
+    )
+    strong = state.cognitive.get("p_mastery", 0) >= 0.82 or state.mastery_score >= 0.80
+    if strong and not state.consecutive_failures:
+        target = DifficultyLevel.HARD
+    level = profile.effective_level
+    if scaffold_dependency >= 0.45 or state.consecutive_failures:
+        support = ScaffoldingLevel.MEDIUM
+    elif target == DifficultyLevel.HARD and (strong or level == LearnerLevel.ADVANCED):
+        support = ScaffoldingLevel.LOW
+    elif target == DifficultyLevel.EASY and level == LearnerLevel.BEGINNER:
+        support = ScaffoldingLevel.HIGH
+    else:
+        support = ScaffoldingLevel.MEDIUM
+    return target, support
+
+
+def build_micro_plan(
+    kp: KnowledgePoint, state: KPState, profile: LearnerProfile, now: datetime
+) -> MicroPlan:
+    """A rolling suggestion. Only the current turn's policy can authorize an action."""
+    qualitative = kp.type in (KnowledgeType.CONCEPT, KnowledgeType.DESIGN)
+    needs_retell = qualitative and not state.qualitative_verified
+    if state.learning_stage == LearningStage.MASTERED:
+        steps = [A.ADVANCE_NEXT, A.DIAGNOSE_PROBE]
+        reason = "已达标，推进后先了解下一知识点的基础。"
+    elif state.consecutive_failures >= 2:
+        steps = [A.POP_QUIZ, A.FEYNMAN_RETELL if needs_retell else A.ADVANCE_NEXT]
+        if not state.rescue_explain_used:
+            steps.insert(0, A.EXPLAIN_CONCEPT)
+        reason = "降低难度，分步检验薄弱环节，达标后再推进。"
+    else:
+        steps = []
+        if state.learning_stage == LearningStage.NOT_STARTED and not state.probe_count:
+            steps.append(
+                A.DIAGNOSE_PROBE
+                if profile.effective_level == LearnerLevel.ADVANCED
+                else A.EXPLAIN_CONCEPT
+            )
+        if needs_retell:
+            steps.append(A.FEYNMAN_RETELL)
+        # Would a successful retell alone meet the existing mastery rules?
+        if not needs_retell or not is_kp_mastered(
+            kp, state.model_copy(update={"qualitative_verified": True})
+        ):
+            steps.append(A.POP_QUIZ)
+        if len(steps) < 3:
+            steps.append(A.ADVANCE_NEXT)
+        reason = (
+            "先确认能否独立复述，再按缺失证据安排应用检验。"
+            if needs_retell
+            else "用独立练习确认熟练度，达标后再推进。"
+        )
+    return MicroPlan(
+        kp_id=kp.id, steps=steps, rationale=reason, updated_at=now.isoformat()
+    )
+
+
+def learner_model_summary(
+    profile: LearnerProfile,
+    state: KPState,
+    diagnostics: LearnerDiagnosticsPublic | None = None,
+) -> dict:
+    plan = profile.micro_plan
+    return {
+        "declared_level": profile.learner_level,
+        "effective_level": profile.effective_level,
+        "ability_theta": profile.ability_theta,
+        "bkt_p_mastery": state.cognitive.get("p_mastery"),
+        "scaffold_dependency": diagnostics.scaffold_dependency if diagnostics else 0.0,
+        "dominant_error_type": diagnostics.dominant_error_type if diagnostics else None,
+        "metacognitive_calibration": diagnostics.metacognitive_calibration
+        if diagnostics
+        else None,
+        "micro_plan": plan.model_dump(mode="json")
+        if plan and plan.kp_id == state.kp_id
+        else None,
+    }
 
 
 def initial_cognitive_state(
@@ -118,7 +215,7 @@ def update_ability_and_level(
     result = profile.model_copy()
     theta = profile.ability_theta
     if is_independent:
-        expected = 1 / (1 + math.exp(_DIFFICULTY[difficulty] - theta))
+        expected = _pass_probability(theta, difficulty)
         theta += 0.35 * (_SCORE[verdict] - expected)
         result.independent_eval_count += 1
     elif verdict == Verdict.INCORRECT:
