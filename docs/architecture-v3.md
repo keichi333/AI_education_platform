@@ -100,7 +100,7 @@ class RemediationFrame(Model):
    - `kp_snapshots`: 每个知识点的 `kp_id`, `name`, `type`, `learning_stage`, `mastery_score`, `qualitative_verified`, `independent_attempts`, `assisted_attempts`, `active_misconception_count`, `retrievability`, `is_due`。
 2. `GET /api/v1/sessions/{session_id}/export?format=json|csv`：
    - `format=json`：下载结构化科研数据包（`schema_version: "3.0"`, `exported_at`, `course_meta`, `analytics`, `evidence_timeline`），**严格剔除** `expected_answer`、`accepted_answers`、`rubric`、`raw_text` 与任何密钥；
-   - `format=csv`：下载带 UTF-8 BOM 的轮次与证据明细表（Excel 直接打开无中文乱码），响应头包含 `Content-Disposition: attachment; filename="tutor-session-<short_id>.csv"`。
+   - `format=csv`：下载带 UTF-8 BOM 的逐轮教学决策与耗时审计表（含防 CSV 公式注入转义，Excel 直接打开无中文乱码；完整 `evidence_timeline` 明细由 `format=json` 导出），响应头包含 `Content-Disposition: attachment; filename="tutor-session-<short_id>.csv"`。
 
 ### 4.2 前端可观测工作台（Editorial Academic Studio 风格）
 - 顶栏增加低调入口「教学观测」，打开清爽的观测面板/全屏抽屉：
