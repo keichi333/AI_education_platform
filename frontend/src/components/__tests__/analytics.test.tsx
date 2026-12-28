@@ -87,6 +87,9 @@ it("reports independent evidence, paired bars, decisions, intents and the audit 
   for (const value of ["独立 4 · 受助 1","95%","68%","待复习"]) expect(ui.getByText(value)).toBeTruthy();
   for (const label of ["随堂练习","模型规划","主动练习"]) expect(ui.getAllByText(label)).toHaveLength(2);
   const table = within(ui.getByRole("table"));
+  for (const header of table.getAllByRole("columnheader")) {
+    expect(header.matches("thead > tr > th.audit-sticky[scope=col]")).toBe(true);
+  }
   for (const value of ["旁问 1","213 ms","456 ms","2 / 1","基础巩固"]) expect(table.getByText(value)).toBeTruthy();
 });
 

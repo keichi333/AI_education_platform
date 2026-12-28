@@ -55,7 +55,8 @@ it("preserves the inline SVG, step ranges, annotations and selected step across 
   expect(hidden('[data-step="2-2"]')).toBe(false);
   expect(hidden('[data-say="3"]')).toBe(true);
   expect(svg.querySelector('[data-say="1"]')?.classList.contains("st-said")).toBe(true);
-  rerender(view({...diagram}));
+  rerender(view({...diagram, title: String.raw`示意图 \[x^2\]`}));
+  expect(container.querySelector("h3 .katex")).toBeTruthy();
   expect(container.querySelector('[data-block-id="b"] svg')).toBe(svg);
   expect(screen.getByText("2 / 3")).toBeTruthy();
   fireEvent.click(screen.getByLabelText("第 3 步"));
@@ -113,8 +114,12 @@ it("bounds resize reports by frame source, throttles telemetry, and opens only o
   const fetch = vi.fn().mockRejectedValue(new Error("offline"));
   vi.stubGlobal("fetch", fetch);
   const open = vi.fn();
-  render(<SandboxWidgetViewer payload={widget} sessionId="s" kpId="k" blockId="b" messageId="m"
+  const payload = { ...widget, title: String.raw`滑块 \(x\)`, summary: String.raw`调节 \[y\]` };
+  const { container } = render(<SandboxWidgetViewer payload={payload} sessionId="s" kpId="k" blockId="b" messageId="m"
     onOpenBranchFromWidget={open}/>);
+  expect(container.querySelector("h3 .katex")).toBeTruthy();
+  expect(container.querySelector(".widget-hint .katex")).toBeTruthy();
+  expect(container.textContent).not.toMatch(/\\[()[\]]/);
   await waitFor(() => expect(iframe.isConnected).toBe(true));
   const [rpc, options] = create.mock.calls[0];
   expect(options.allowAdditionalAttributes).toBe("");

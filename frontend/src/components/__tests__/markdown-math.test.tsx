@@ -2,9 +2,29 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import MarkdownMath from "../common/MarkdownMath";
+import LearnerStatusPanel from "../status/LearnerStatusPanel";
+import { fixture } from "./studioFixture";
 
 describe("MarkdownMath", () => {
   afterEach(() => vi.useRealTimers());
+
+  it("renders mastery criteria in place without raw delimiters or nested paragraphs", () => {
+    const data = fixture();
+    data.mastery_path.modules[0].knowledge_points[0].mastery_criteria = String.raw`辨认 \(x^2\) 与 \[y_1\]`;
+    const { container } = render(<LearnerStatusPanel data={data} busy={false} select={vi.fn()}
+      savingReview={false} reviewError="" reviewQueue={undefined} setReviewTarget={vi.fn()}/>);
+    expect(container.querySelectorAll("section p .katex")).toHaveLength(2);
+    expect(container.querySelector("p p")).toBeNull();
+    expect(container.textContent).not.toMatch(/\\[()[\]]/);
+  });
+
+  it("preserves code literals alongside bracketed and dollar math", () => {
+    const literal = String.raw`\(code\) \[code\]`;
+    const content = ["`" + literal + "` 和 $z$ 与 \\(x\\)", "", "~~~tex", literal, "~~~"].join("\n");
+    const { container } = render(<MarkdownMath content={content} messageId="m" blockId="b"/>);
+    expect(Array.from(container.querySelectorAll("code"), el => el.textContent?.trim())).toEqual([literal, literal]);
+    expect(container.querySelectorAll(".katex")).toHaveLength(2);
+  });
 
   it("renders a Markdown table containing inline math", () => {
     const { container } = render(

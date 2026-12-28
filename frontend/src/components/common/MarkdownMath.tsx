@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
+import katex from "katex";
 
 export interface MarkdownMathProps {
   content: string;
@@ -16,6 +17,38 @@ export interface MarkdownMathProps {
 
 const remarkPlugins = [remarkMath, remarkGfm];
 const rehypePlugins = [rehypeKatex];
+
+// Match code before formulas. An unfinished fence protects the rest of a streamed block.
+const code = /^ {0,3}(?<fence>`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\k<fence>[ \t]*$|(?![\s\S]))|(?<ticks>`+)[\s\S]*?\k<ticks>|^ {4}.*$|\\\\/;
+const brackets = /\\\((?<inline>[\s\S]+?)\\\)|\\\[(?<display>[\s\S]+?)\\\]/;
+const dollars = /(?<!\\)(?<delimiter>\${1,2})(?<formula>[^$]+?)\k<delimiter>/;
+const tokens = new RegExp([code, brackets, dollars].map(pattern => pattern.source).join("|"), "gm");
+
+export function normalizeMath(source: string) {
+  if (!source.includes("\\(") && !source.includes("\\[")) return source;
+  return source.replace(tokens, (literal, ...args) => {
+    const { inline, display } = args.at(-1);
+    if (inline !== undefined) return "$" + inline.trim() + "$";
+    if (display !== undefined) return "$$" + display.trim() + "$$";
+    return literal;
+  });
+}
+
+// Keep headings and captions phrasing-only, including bracketed display formulas.
+export const InlineMath = memo(function InlineMath({ children }: { children: string }) {
+  const parts = [];
+  let start = 0;
+  for (const match of children.matchAll(tokens)) {
+    const { inline, display, formula } = match.groups!;
+    const tex = inline ?? display ?? formula;
+    if (!tex) continue;
+    parts.push(children.slice(start, match.index));
+    const html = katex.renderToString(tex.trim(), { throwOnError: false, trust: false });
+    parts.push(<span key={match.index} dangerouslySetInnerHTML={{ __html: html }}/>);
+    start = match.index + match[0].length;
+  }
+  return <>{parts}{children.slice(start)}</>;
+});
 
 const RenderedMarkdown = memo(function RenderedMarkdown({ markdown }: { markdown: string }) {
   return (
@@ -107,7 +140,7 @@ function MarkdownMathView({
     timer.current = null;
   }, []);
 
-  const visibleContent = isStreaming ? bufferedContent : content;
+  const visibleContent = normalizeMath(isStreaming ? bufferedContent : content);
   const unfinishedStart = isStreaming ? unfinishedMathStart(visibleContent) : null;
   const markdown = unfinishedStart === null ? visibleContent : visibleContent.slice(0, unfinishedStart);
   const pendingMath = unfinishedStart === null ? "" : visibleContent.slice(unfinishedStart);

@@ -475,9 +475,15 @@ tspan.branch-flash { animation-name: return-svg; }
 .obs-bar i, .obs-key span::before { background: var(--accent-primary); }
 .obs-bar i { display: block; height: 100%; }
 .obs-bar.secondary i, .obs-key span + span::before { background: var(--status-mastered); }
-.obs-audit table { table-layout: fixed; width: 100%; font-size: var(--text-xs); text-align: left; }
+.obs-audit table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-xs); text-align: left; }
 .obs-audit th, .obs-audit td { padding: 0.7rem 0.25rem; border-bottom: 1px solid var(--border-hairline); }
-.obs-audit th { color: var(--ink-secondary); background: var(--bg-subtle); }
+.obs-audit .audit-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+}
 .obs-audit th:first-child { width: 5%; }
 .obs-audit th:nth-child(2) { width: 17%; }
 .obs-audit tr > :nth-last-child(-n+3) { text-align: right; }

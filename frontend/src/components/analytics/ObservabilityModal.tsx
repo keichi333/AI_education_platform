@@ -81,7 +81,7 @@ const Report = memo(function Report({ data }: { data: SessionAnalyticsPublic }) 
     <section className="obs-audit">
       <h3>逐轮决策审计</h3>
       {turn_timeline.length ? <table aria-label="逐轮决策审计">
-        <thead><tr>{columns.map(label => <th key={label}>{label}</th>)}</tr></thead>
+        <thead><tr>{columns.map(label => <th className="audit-sticky" scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>{turn_timeline.map(t => {
           const cells = [t.seq, t.kp_name ?? "—", t.thread_id === "main" ? "主线" : "旁问 " + threads.get(t.thread_id),
             t.action ? actions[t.action] : "—", t.decision_source ? sources[t.decision_source] : "—",

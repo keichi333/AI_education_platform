@@ -95,8 +95,9 @@ it("sanitizes and scopes both diagrams and centers just the learner diagram on a
   }
   expect(screen.queryByText("需修正")).toBeNull();
   rerender(<FeynmanDiffView messageId="m" blockId="fig" payload={{
-    ...diff, verdict: "correct", standard_model_svg: null, missing_points: [],
+    ...diff, verdict: "correct", standard_model_svg: null, missing_points: [], summary: String.raw`理解 \(a+b\)`,
   }}/>);
+  expect(container.querySelector("p .katex")).toBeTruthy();
   expect(container.querySelector(".model-grid figure:only-child")).toBeTruthy();
   expect(screen.queryByText("待补充")).toBeNull();
 });

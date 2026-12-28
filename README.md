@@ -4,6 +4,80 @@
 
 教学 Agent 从教材和学习目标出发，结合学生此前的作答与复述，选择要讲的知识点和教学方式。每轮教学产生的新证据又会更新学生的学习状态，影响下一轮计划。
 
+## 已实现的演示能力
+
+| 阶段 | 可体验的流程 |
+| --- | --- |
+| Phase 1 | 导入 PDF、Markdown 或纯文本，结合学习目标和基础生成带先修关系的知识路径（DAG）。流式讲解后可答题、请求提示、查看反馈并恢复会话。系统分别记录讲解覆盖、受助练习与独立验证。 |
+| Phase 2 | 划选正文或图解发起旁问，带着实验参数追问，再回到原文。分步 SVG、隔离交互实验和费曼复述双图帮助定位误解。 |
+| Phase 3 | 多屏流体排版（P3-00）在宽屏展示三栏，在窄屏收起侧栏。有界自主权（P3-01）让模型结合语义意图，在护栏允许的动作中规划教学。遇到先修缺口可压栈补学，完成后返回主线。SRS 队列按到期时间安排复习。 |
+
+在「教学观测」中可查看决策来源、教学动作、独立验证、补学进出栈和逐轮延迟。导出 CSV 可分析逐轮数据，JSON 还包含学习证据明细。导出包排除教材原文、标准答案和内部评分量规。分享前请核对课程与学习记录的隐私范围。
+
+## 本地启动
+
+准备 Python 3.12、uv、Node.js 22 和 pnpm。在仓库根目录安装依赖。
+
+```sh
+uv sync --directory backend
+pnpm --dir frontend install --frozen-lockfile
+```
+
+将 [backend/.env.example](backend/.env.example) 复制为 `backend/.env`，填入自己的 `LLM_API_KEY`。只在本地后端保存密钥，勿提交或写入前端变量。
+
+| 变量 | 用途与默认值 |
+| --- | --- |
+| `LLM_API_KEY` | 真实模型调用所需的服务端密钥 |
+| `LLM_BASE_URL` | OpenAI 兼容接口，默认 `https://api.deepseek.com` |
+| `LLM_MODEL` | 默认教学模型 `deepseek-flash` |
+| `LLM_PLANNER_MODEL` / `LLM_DAG_THINKING` | 可单独指定规划模型。路径拆解思考模式默认 `false` |
+| `DATABASE_PATH` | 默认 `data/runtime/tutor.db`，相对后端目录。临时演示可设为 `:memory:`，退出即清空 |
+| `CORS_ORIGINS` | 默认允许 `http://localhost:3000` 和 `http://127.0.0.1:3000` |
+
+前端默认连接 `http://127.0.0.1:8000`。如需调整，参考 [frontend/.env.example](frontend/.env.example) 在 `frontend/.env.local` 设置 `NEXT_PUBLIC_API_BASE_URL`。
+
+### 一键启动
+
+确认本机 8000、3000 端口空闲，按平台在仓库根目录运行一条命令。
+
+| 平台 | 命令 |
+| --- | --- |
+| Windows PowerShell 5.1+ | `.\scripts\dev.ps1` |
+| macOS / Linux | `bash scripts/dev.sh` |
+
+两个服务均仅监听回环地址。就绪后打开 [教学工作台](http://127.0.0.1:3000)，导入教材并填写学习目标。按 Ctrl+C 停止两个服务，任一服务提前退出也会触发清理。
+
+### 手动启动
+
+在仓库根目录打开两个终端，分别启动后端和前端。前端的 `dev` 命令已指定 `-H 127.0.0.1`。
+
+```sh
+cd backend
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```sh
+cd frontend
+pnpm dev --port 3000
+```
+
+### 校验
+
+在 `backend/` 运行
+
+```sh
+uv run ruff check .
+uv run pytest
+```
+
+在 `frontend/` 运行
+
+```sh
+pnpm tsc --noEmit
+pnpm vitest run
+pnpm build
+```
+
 ## 六个核心模块
 
 | 模块 | 核心问题 | 核心职责 | 核心产出 |

@@ -1,3 +1,4 @@
+import { InlineMath } from "../common/MarkdownMath";
 import type { Controller, Studio } from "../../lib/useStudio";
 import { context, actions, stages, difficulty } from "../common/learning";
 import { levels } from "../ingest/CourseIngestView";
@@ -27,7 +28,7 @@ export default function LearnerStatusPanel({ data, select, busy, children, revie
           <dt>质性检验</dt><dd>{state.qualitative_verified ? "已通过" : "待验证"}</dd>
           <dt>独立应用成功</dt><dd>{state.independent_application_successes} 次</dd>
         </dl>
-        <p>{point.mastery_criteria}</p>
+        <p><InlineMath>{point.mastery_criteria}</InlineMath></p>
       </section>
     </>}
     {target != null && <section className="review-settings">

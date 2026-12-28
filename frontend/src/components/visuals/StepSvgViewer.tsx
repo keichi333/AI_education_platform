@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineMath } from "../common/MarkdownMath";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { StepSvgPayload } from "../../types/tutor";
@@ -59,7 +60,7 @@ export default function StepSvgViewer({ payload, messageId, blockId }: Props) {
 
   return <section className="visual-card">
     <div className="visual-heading">
-      <h3>{payload.title}</h3>
+      <h3><InlineMath>{payload.title}</InlineMath></h3>
       <div className="step-nav">
         <button className="icon-button" aria-label="上一步" disabled={current === 1}
           onClick={() => go(current - 1)}><ChevronLeft size={17}/></button>

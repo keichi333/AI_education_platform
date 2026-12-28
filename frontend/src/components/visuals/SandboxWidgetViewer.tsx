@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineMath } from "../common/MarkdownMath";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, MessageCircleQuestion } from "lucide-react";
 import type Websandbox from "@jetbrains/websandbox";
@@ -137,7 +138,7 @@ export default function SandboxWidgetViewer({
 
   return <section className="visual-card" data-message-id={messageId} data-block-id={blockId}>
     <div className="visual-heading">
-      <h3>{title}</h3>
+      <h3><InlineMath>{title}</InlineMath></h3>
       <div className="step-nav">
         {onOpenBranchFromWidget && !failed &&
           <button className="link" onClick={openBranchFromWidget}><MessageCircleQuestion size={16}/>带参数旁问</button>}
@@ -145,7 +146,7 @@ export default function SandboxWidgetViewer({
           onClick={() => downloadWidget(title, frame)}><Download size={17}/></button>
       </div>
     </div>
-    <p className="widget-hint">{payload.summary}</p>
+    <p className="widget-hint"><InlineMath>{payload.summary}</InlineMath></p>
     <div ref={container} className="widget-host" hidden={failed} style={{height}}/>
     {failed && <p className="visual-note" role="status">实验暂时无法运行，可继续阅读讲解。</p>}
   </section>;

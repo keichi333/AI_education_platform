@@ -1,3 +1,4 @@
+import { InlineMath } from "../common/MarkdownMath";
 import { memo, useMemo, useState } from "react";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import type { FeynmanDiffPayload } from "../../types/tutor";
@@ -24,13 +25,13 @@ export default memo(function FeynmanDiffView({ messageId, blockId, payload }: {
   ] as const;
   return <section className="visual-card feynman-diff" data-message-id={messageId} data-block-id={blockId}>
     <div className="spread">
-      <h3>{payload.title}</h3>
+      <h3><InlineMath>{payload.title}</InlineMath></h3>
       <button className="icon-button" aria-label={zoomLabel} title={zoomLabel}
         onClick={() => setExpanded(value => !value)}>
         {expanded ? <ZoomOut size={17}/> : <ZoomIn size={17}/>}
       </button>
     </div>
-    <p>{payload.summary}</p>
+    <p><InlineMath>{payload.summary}</InlineMath></p>
     {points.map(([label, list]) => list.length > 0 && <div className="model-points" key={label}>
       <strong>{label}</strong><ul>{list.map((item, i) => <li key={i}>{item}</li>)}</ul>
     </div>)}
