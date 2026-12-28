@@ -74,6 +74,7 @@
 | `M4-01B` | Track A 前端：动态层次演化/能力值/多维画像展示、复习预设切换与观测同步 | Codex | [M4-01B](docs/tasks/M4-01B-frontend-dynamic-profile-and-fsrs-presets.md) | `[x]` 已验收 |
 | `P4-UI` | 专项体验（前端）：UI V2.0 纯色无渐变重设计（对话层次/旁问线程/输入坞）+ 费曼原位收起提示 + SVG 渲染防重叠兜底 | Codex | [P4-UI](docs/tasks/P4-UI-studio-visual-redesign-and-feynman-placeholder.md) | `[x]` 已验收 |
 | `P4-SVG` | 专项体验（后端）：`step_svg` 中英文文本包围盒防重叠与越界静态自审 + 生成提示词分区约束 | Codex | [P4-SVG](docs/tasks/P4-SVG-backend-step-svg-anti-overlap-validator.md) | `[x]` 已验收 |
+| `P4-GUARD` | 防作弊加固：评测期间旁问防泄底与受助联动 + 费曼复述 n-gram 反照抄检测（待后续推进） | Codex | [P4-GUARD](docs/tasks/P4-GUARD-branch-anti-cheat-and-copy-guard.md) | `[ ]` 暂缓 |
 | `M4-03A` | Track B 后端：迁移 005、全学科结构化分点量规评分与错因靶向变式出题（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
 | `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
 | `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、跨课程长期档案与大纲修订（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
