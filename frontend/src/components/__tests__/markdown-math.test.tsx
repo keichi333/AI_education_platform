@@ -12,7 +12,7 @@ describe("MarkdownMath", () => {
     const data = fixture();
     data.mastery_path.modules[0].knowledge_points[0].mastery_criteria = String.raw`辨认 \(x^2\) 与 \[y_1\]`;
     const { container } = render(<LearnerStatusPanel data={data} busy={false} select={vi.fn()}
-      savingReview={false} reviewError="" reviewQueue={undefined} setReviewTarget={vi.fn()}/>);
+      savingReview={false} reviewError="" reviewQueue={undefined} setReviewTarget={vi.fn()} setReviewStrategy={vi.fn()}/>);
     expect(container.querySelectorAll("section p .katex")).toHaveLength(2);
     expect(container.querySelector("p p")).toBeNull();
     expect(container.textContent).not.toMatch(/\\[()[\]]/);

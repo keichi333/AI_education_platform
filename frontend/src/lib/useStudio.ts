@@ -8,7 +8,7 @@ import {
 import { streamThread, type PendingBlock } from "./streamThread";
 import type {
   ChatMessagePublic, IngestResponse, KPStatePublic, PathSnapshot, QuizCardPublic, QuizSubmission,
-  PushRemediationRequest, ReviewQueueResponse, SelectKpRequest, SelectKpResponse, TeachingAction, TurnRequest,
+  PushRemediationRequest, ReviewQueueResponse, ReviewStrategyId, SelectKpRequest, SelectKpResponse, TeachingAction, TurnRequest,
 } from "../types/tutor";
 
 export type Studio = PathSnapshot & { messages: ChatMessagePublic[] };
@@ -87,13 +87,22 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
     });
   }, [states, reviews]);
 
-  async function setReviewTarget(target: number) {
-    if (!states || reviewWrite.current || target === reviewQueue?.desired_retention) return;
+  function setReviewTarget(target: number) {
+    if (target !== reviewQueue?.desired_retention) return saveReview({ desired_retention: target });
+  }
+
+  function setReviewStrategy(strategyId: ReviewStrategyId) {
+    if (strategyId !== reviewQueue?.strategy_id) return saveReview({ strategy_id: strategyId });
+  }
+
+  async function saveReview(settings: { desired_retention: number } | { strategy_id: ReviewStrategyId }) {
+    if (!states || reviewWrite.current) return;
     reviewWrite.current = true;
     setSavingReview(true);
     setReviewError("");
     try {
-      const queue = await updateReviewSettings(pathId, target);
+      const queue = await updateReviewSettings(pathId, settings);
+      if (queue.path_id !== pathId) throw new Error("复习队列与当前路径不匹配");
       queueRevision.current++;
       setReviews({ queue, states });
     } catch {
@@ -256,7 +265,7 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
 
   return { data: data && scheduledStates ? { ...data, kp_states: scheduledStates } : data,
     operation, selection, pendingBlock, busy: !!operation || waiting, error, sync, select,
-    reviewQueue, reviewError, savingReview, setReviewTarget,
+    reviewQueue, reviewError, savingReview, setReviewTarget, setReviewStrategy,
     send, hint, peek, grade, mergeBranchState, canRemediate, pushRemediation: push, popRemediation: pop };
 }
 

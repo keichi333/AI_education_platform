@@ -1,4 +1,12 @@
 import type { Studio } from "../../lib/useStudio";
+import type { ErrorType } from "../../types/tutor";
+
+export const errorLabels: Record<ErrorType, string> = {
+  structural: "结构性理解偏差", deviation: "概念细节偏差",
+  application: "场景应用偏差", metacognitive: "元认知偏差",
+};
+export const signedTheta = (value: number) => (value >= 0 ? "+" : "") + value.toFixed(2);
+export const percent = (value: number) => Math.round(value * 100) + "%";
 
 export const stages = {
   not_started: "待学习", covered: "已学覆盖", practiced_assisted: "受助练习",

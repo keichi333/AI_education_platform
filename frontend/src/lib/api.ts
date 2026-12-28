@@ -1,7 +1,7 @@
 import type {
   BranchPublic, CreateBranchRequest, ResolveBranchResponse, SessionAnalyticsPublic,
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
-  QuizHint, QuizResult, QuizSubmission, ReviewQueueResponse, Sample, SelectKpRequest,
+  QuizHint, QuizResult, QuizSubmission, ReviewQueueResponse, ReviewStrategyId, Sample, SelectKpRequest,
   PushRemediationRequest, SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
 } from "../types/tutor";
 
@@ -88,9 +88,11 @@ export async function downloadSessionExport(sessionId: string, format: "json" | 
 export const getReviewQueue = (pathId: string) =>
   request<ReviewQueueResponse>(`/paths/${encodeURIComponent(pathId)}/review-queue`);
 
-export const updateReviewSettings = (pathId: string, desiredRetention: number) =>
+export const updateReviewSettings = (pathId: string, settings: {
+  desired_retention?: number; strategy_id?: ReviewStrategyId;
+}) =>
   request<ReviewQueueResponse>(`/paths/${encodeURIComponent(pathId)}/review-settings`,
-    post({ desired_retention: desiredRetention }));
+    post(settings));
 
 export const selectKp = (pathId: string, payload: SelectKpRequest) =>
   request<SelectKpResponse>(`/paths/${encodeURIComponent(pathId)}/select-kp`, post(payload));

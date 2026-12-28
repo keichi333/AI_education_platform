@@ -3,8 +3,9 @@
 import { memo, useRef, useState } from "react";
 import { ChartNoAxesColumn, Download, RefreshCw, X } from "lucide-react";
 import { downloadSessionExport, getSessionAnalytics } from "../../lib/api";
-import type { SessionAnalyticsPublic, TurnAuditPublic } from "../../types/tutor";
-import { actions, difficulty } from "../common/learning";
+import type { LearnerDiagnosticsPublic, SessionAnalyticsPublic, TurnAuditPublic } from "../../types/tutor";
+import { actions, difficulty, errorLabels, percent, signedTheta } from "../common/learning";
+import { levels } from "../ingest/CourseIngestView";
 
 const sources = { llm_planner: "模型规划", guardrail_fastpath: "教学护栏",
   user_intent_fastpath: "学生意图", fallback: "安全降级" };
@@ -15,7 +16,6 @@ const intents: Record<TurnAuditPublic["student_intent"], string> = {
 };
 const columns = ["序号","知识点","线程","教学动作","规划来源","语义意图","视觉模式","目标难度","首字延迟","总耗时","调用 / 重试"];
 const visuals = { none: "文本", step_svg: "分步图解", interactive_widget: "交互实验" };
-const percent = (n: number) => Math.round(n * 100) + "%";
 const ms = (n: number | null) => n == null ? "—" : n + " ms";
 
 function Bar({ value, secondary = false }: { value: number | null; secondary?: boolean }) {
@@ -35,6 +35,33 @@ function Distribution({ title, counts, labels }: {
       <span title={key}>{labels[key] ?? key}</span><Bar value={count / total}/><strong>{count}</strong>
     </div>)}
     {!total && <small>尚无记录</small>}
+  </section>;
+}
+
+function Profile({ profile }: { profile: LearnerDiagnosticsPublic }) {
+  const changes = profile.level_transitions.slice(-3).reverse();
+  return <section className="obs-plots obs-profile" aria-label="动态学生画像">
+    <div>
+      <h3>动态学生画像</h3>
+      <dl className="profile-details">
+        <dt>初始 → 当前</dt><dd>{levels[profile.declared_level]} → {levels[profile.effective_level]}</dd>
+        <dt>能力估计 θ</dt><dd>{signedTheta(profile.ability_theta)}</dd>
+        <dt>脚手架依赖度</dt><dd>{percent(profile.scaffold_dependency)}</dd>
+        {profile.metacognitive_calibration != null && <>
+          <dt>元认知校准度</dt><dd>{percent(profile.metacognitive_calibration)}</dd>
+        </>}
+      </dl>
+      {changes.length > 0 && <details>
+        <summary>最近层次调整</summary>
+        <ol>{changes.map(change => <li key={change.changed_at}>
+          <time dateTime={change.changed_at}>{change.changed_at.slice(0, 10)}</time>
+          <span>{levels[change.from_level]} → {levels[change.to_level]}</span>
+          <span>θ {signedTheta(change.theta)}</span>
+          <small>{change.reason}</small>
+        </li>)}</ol>
+      </details>}
+    </div>
+    <Distribution title="错因分布" counts={profile.error_distribution} labels={errorLabels}/>
   </section>;
 }
 
@@ -59,13 +86,16 @@ const Report = memo(function Report({ data }: { data: SessionAnalyticsPublic }) 
   return <>
     <dl className="obs-metrics">{metrics.map(([label, value, detail]) =>
       <div key={label}><dt>{label}</dt><dd>{value}</dd><dd><small>{detail}</small></dd></div>)}</dl>
+    {data.learner_diagnostics && <Profile profile={data.learner_diagnostics}/>}
     <div className="obs-plots">
       <div>
         <section className="obs-points">
           <h3>知识点表现</h3>
           <div className="obs-key"><span>掌握度</span><span>记忆保持率</span></div>
           {kp_snapshots.map(k => <div className="obs-point" key={k.kp_id}>
-            <div>{k.name}{k.is_due && <small>待复习</small>}</div>
+            <div>{k.name}{k.is_due && <small>待复习</small>}
+              {k.bkt_p_mastery != null && <span className="obs-bkt">BKT 估计 {percent(k.bkt_p_mastery)}</span>}
+            </div>
             <div><Bar value={k.mastery_score}/><Bar value={k.retrievability} secondary/></div>
           </div>)}
           {!kp_snapshots.length && <small>尚无知识点记录</small>}

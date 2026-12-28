@@ -127,6 +127,43 @@ it("ignores a delayed queue read after a newer settings response", async () => {
   expect(screen.getByRole("button", { name: "95%" }).getAttribute("aria-pressed")).toBe("true");
 });
 
+it("applies only the selected preset, locks both controls and ignores the older queue", async () => {
+  let release!: () => void;
+  const stale = Response.json(queue);
+  read.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(stale); }));
+  const { container } = render(<Page/>);
+  await waitFor(() => expect(read).toHaveBeenCalled());
+  const group = within(screen.getByRole("group", { name: "复习策略" }));
+  expect(group.getAllByRole("button").map(b => b.textContent)).toEqual(["日常长期","考前冲刺","理科推理","记忆强化"]);
+  const sprint = group.getByRole("button", { name: "考前冲刺" });
+  const due = "2030-06-10T12:00:00Z";
+  queue = { ...queue, strategy_id: "exam_sprint", desired_retention: 0.95,
+    items: queue.items.map(item => item.kp_id === "a" ? { ...item, due_at: due } : item) };
+  fireEvent.click(sprint);
+  fireEvent.click(screen.getByRole("button", { name: "85%" }));
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith("/api/v1/paths/p/review-settings", { strategy_id: "exam_sprint" });
+  await waitFor(() => expect(sprint.getAttribute("aria-pressed")).toBe("true"));
+  await act(async () => release());
+  expect(container.querySelector("time")?.dateTime).toBe(due);
+  expect(sprint.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "95%", pressed: true })).toBeTruthy();
+});
+
+it("uses the server preset list and displays off-grid retention before manual tuning", async () => {
+  queue = { ...queue, strategy_id: "science_reasoning", desired_retention: 0.88,
+    available_strategies: [{ id: "science_reasoning", name: "推理训练", description: "", desired_retention: 0.88 }] };
+  render(<Page/>);
+  await screen.findByText("目标保持率 88%");
+  expect(screen.getByRole("button", { name: "推理训练", pressed: true })).toBeTruthy();
+  expect(screen.queryByText("考前冲刺")).toBeNull();
+  queue = { ...queue, desired_retention: 0.9 };
+  fireEvent.click(screen.getByRole("button", { name: "90%" }));
+  await screen.findByRole("button", { name: "90%", pressed: true });
+  expect(post).toHaveBeenCalledWith("/api/v1/paths/p/review-settings", { desired_retention: 0.9 });
+  expect(screen.getByRole("button", { name: "推理训练", pressed: true })).toBeTruthy();
+});
+
 it("hides absent metrics and tolerates a failed background read", async () => {
   data.kp_states[0].retention = null;
   read.mockRejectedValue(new Error("offline"));

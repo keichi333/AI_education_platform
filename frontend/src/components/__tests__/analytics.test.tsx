@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Page from "../../app/page";
 import type { SessionAnalyticsPublic } from "../../types/tutor";
-import { fixture } from "./studioFixture";
+import { fixture, profile } from "./studioFixture";
 
 function report(): SessionAnalyticsPublic {
   return {
@@ -58,6 +58,26 @@ it("loads on open, handles empty metrics, refreshes and closes by button or back
   fireEvent.click(screen.getByRole("button", { name: "教学观测" }));
   fireEvent.click(dialog);
   expect(dialog.hasAttribute("open")).toBe(false);
+});
+
+it("shows profile history, error shares and BKT, then clears a null profile on refresh", async () => {
+  data.learner_diagnostics = profile;
+  data.kp_snapshots = [{ kp_id: "a", name: "节点a", type: "concept", learning_stage: "covered",
+    mastery_score: 0, bkt_p_mastery: 0.72, retrievability: null, qualitative_verified: false, is_due: false,
+    independent_attempts: 3, assisted_attempts: 1, active_misconception_count: 0 }];
+  const ui = within(await open());
+  const block = within(await ui.findByRole("region", { name: "动态学生画像" }));
+  for (const label of ["+0.42","25%","结构性理解偏差","场景应用偏差","75%"]) {
+    expect(block.getAllByText(label).length).toBeGreaterThan(0);
+  }
+  fireEvent.click(block.getByText("最近层次调整"));
+  expect(block.getByText("独立评测表现提升")).toBeTruthy();
+  expect(block.getByText("θ +0.29")).toBeTruthy();
+  expect(ui.getByText("BKT 估计 72%")).toBeTruthy();
+  data.learner_diagnostics = null;
+  fireEvent.click(ui.getByText("刷新"));
+  await waitFor(() => expect(ui.queryByText("动态学生画像")).toBeNull());
+  expect(ui.getByText("知识点表现")).toBeTruthy();
 });
 
 it("counts two cancellations and one automatic return as three stack exits", async () => {

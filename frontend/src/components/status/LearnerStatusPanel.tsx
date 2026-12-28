@@ -1,30 +1,57 @@
 import { InlineMath } from "../common/MarkdownMath";
 import type { Controller, Studio } from "../../lib/useStudio";
-import { context, actions, stages, difficulty } from "../common/learning";
+import type { ReviewStrategyPreset } from "../../types/tutor";
+import { context, actions, stages, difficulty, errorLabels, signedTheta, percent } from "../common/learning";
 import { levels } from "../ingest/CourseIngestView";
 import { NodeMark } from "../mastery-path/MasteryPathSidebar";
 
-type Props = Pick<Controller, "select" | "busy" | "reviewQueue" | "reviewError" | "savingReview" | "setReviewTarget">
+type Props = Pick<Controller, "select" | "busy" | "reviewQueue" | "reviewError" | "savingReview" | "setReviewTarget" | "setReviewStrategy">
   & { data: Studio; children?: React.ReactNode };
 
 const reviewDate = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric" });
+const fallbackStrategies: Pick<ReviewStrategyPreset, "id" | "name">[] = [
+  { id: "daily_long_term", name: "日常长期" }, { id: "exam_sprint", name: "考前冲刺" },
+  { id: "science_reasoning", name: "理科推理" }, { id: "memory_intensive", name: "记忆强化" },
+];
+const targets = [0.85, 0.90, 0.95];
 
 export default function LearnerStatusPanel({ data, select, busy, children, reviewQueue, reviewError,
-  savingReview, setReviewTarget }: Props) {
+  savingReview, setReviewTarget, setReviewStrategy }: Props) {
   const { point, state } = context(data);
+  const { diagnostics, learner_level } = data.session;
+  const declared = diagnostics?.declared_level ?? learner_level;
+  const effective = diagnostics?.effective_level ?? data.session.effective_level ?? declared;
+  const theta = diagnostics?.ability_theta ?? data.session.ability_theta;
+  const strategies = reviewQueue?.available_strategies?.length ? reviewQueue.available_strategies : fallbackStrategies;
+  const activeStrategy = reviewQueue?.strategy_id ?? "daily_long_term";
   const retention = state?.retention;
   const target = reviewQueue?.desired_retention ?? retention?.desired_retention;
   const points = data.mastery_path.modules.flatMap(m => m.knowledge_points);
   const decisions = data.messages.flatMap(m => m.decision ? [m.decision] : []).slice(-4).reverse();
   const gaps = state?.active_misconceptions.filter(item => !item.resolved) ?? [];
   return <div className="status-panel">
-    <p className="mt-3">{levels[data.session.learner_level]}</p>
+    <p className="profile-level">{levels[declared]}{effective !== declared && " → " + levels[effective]}</p>
+    {theta != null && <dl className="profile-details">
+      <dt>能力估计 θ</dt><dd>{signedTheta(theta)}</dd>
+      {diagnostics && <>
+        <dt>脚手架依赖度</dt><dd>{percent(diagnostics.scaffold_dependency)}</dd>
+        {diagnostics.dominant_error_type && <>
+          <dt>主要错因</dt><dd>{errorLabels[diagnostics.dominant_error_type]}</dd>
+        </>}
+        {diagnostics.metacognitive_calibration != null && <>
+          <dt>元认知校准度</dt><dd>{percent(diagnostics.metacognitive_calibration)}</dd>
+        </>}
+      </>}
+    </dl>}
     {point && state && <>
       <section>
         <h3>{point.name}</h3>
         <dl>
           <dt>学习阶段</dt><dd>{stages[state.learning_stage]}</dd>
           <dt>量化掌握度</dt><dd className="font-mono">{Number((state.mastery_score * 100).toFixed(2))}%</dd>
+          {state.bkt_p_mastery != null && <>
+            <dt>BKT 估计</dt><dd className="font-mono">{percent(state.bkt_p_mastery)}</dd>
+          </>}
           <dt>质性检验</dt><dd>{state.qualitative_verified ? "已通过" : "待验证"}</dd>
           <dt>独立应用成功</dt><dd>{state.independent_application_successes} 次</dd>
         </dl>
@@ -39,10 +66,17 @@ export default function LearnerStatusPanel({ data, select, busy, children, revie
           : "尚未安排"}</dd>
         <dt>已复习次数</dt><dd>{retention.review_count} 次</dd>
       </dl>}
+      <h3>复习策略</h3>
+      <div className="segments review-strategies" role="group" aria-label="复习策略" aria-busy={savingReview}>
+        {strategies.map(({ id, name }) => <button key={id} aria-pressed={activeStrategy === id}
+          disabled={savingReview || activeStrategy === id} onClick={() => setReviewStrategy(id)}>
+          {name}
+        </button>)}
+      </div>
       <div className="review-target">
-        <span>目标保持率</span>
+        <span>目标保持率{!targets.includes(target) && " " + percent(target)}</span>
         <div className="segments" role="group" aria-label="目标保持率" aria-busy={savingReview}>
-          {[0.85, 0.90, 0.95].map(value => <button key={value} aria-pressed={target === value}
+          {targets.map(value => <button key={value} aria-pressed={target === value}
             disabled={savingReview || target === value} onClick={() => setReviewTarget(value)}>
             {Math.round(value * 100)}%
           </button>)}

@@ -82,7 +82,30 @@ export interface PushRemediationRequest {
   trigger_detail?: string;
 }
 
+export interface LevelTransition {
+  from_level: LearnerLevel;
+  to_level: LearnerLevel;
+  theta: number;
+  reason: string;
+  changed_at: string;
+}
+
+export interface LearnerDiagnosticsPublic {
+  declared_level: LearnerLevel;
+  effective_level: LearnerLevel;
+  ability_theta: number;
+  scaffold_dependency: number;
+  dominant_error_type: ErrorType | null;
+  error_distribution: Record<string, number>;
+  visual_engagement_count: number;
+  metacognitive_calibration: number | null;
+  level_transitions: LevelTransition[];
+}
+
 export interface SessionPublic {
+  effective_level?: LearnerLevel;
+  ability_theta?: number;
+  diagnostics?: LearnerDiagnosticsPublic | null;
   id: string;
   path_id: string;
   mode: "study" | "feynman" | "remediation";
@@ -151,6 +174,7 @@ export interface TurnAuditPublic {
 }
 
 export interface KPSnapshotAnalyticsPublic {
+  bkt_p_mastery?: number | null;
   kp_id: string;
   name: string;
   type: KnowledgeType;
@@ -165,6 +189,7 @@ export interface KPSnapshotAnalyticsPublic {
 }
 
 export interface SessionAnalyticsPublic {
+  learner_diagnostics?: LearnerDiagnosticsPublic | null;
   session_id: string;
   path_id: string;
   course_title: string;
@@ -204,7 +229,18 @@ export interface ReviewTaskPublic {
   reason: string;
 }
 
+export type ReviewStrategyId = "daily_long_term" | "exam_sprint" | "science_reasoning" | "memory_intensive";
+
+export interface ReviewStrategyPreset {
+  id: ReviewStrategyId;
+  name: string;
+  description: string;
+  desired_retention: number;
+}
+
 export interface ReviewQueueResponse {
+  strategy_id?: ReviewStrategyId;
+  available_strategies?: ReviewStrategyPreset[];
   path_id: string;
   desired_retention: number;
   due_count: number;
@@ -212,6 +248,7 @@ export interface ReviewQueueResponse {
 }
 
 export interface KPStatePublic {
+  bkt_p_mastery?: number | null;
   retention?: RetentionPublic | null;
   kp_id: string;
   learning_stage: LearningStage;

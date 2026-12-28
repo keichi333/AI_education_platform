@@ -1,5 +1,14 @@
 import type { Studio } from "../../lib/useStudio";
-import type { KPStatePublic, QuizCardPublic } from "../../types/tutor";
+import type { KPStatePublic, LearnerDiagnosticsPublic, QuizCardPublic } from "../../types/tutor";
+
+export const profile: LearnerDiagnosticsPublic = {
+  declared_level: "beginner", effective_level: "intermediate", ability_theta: 0.421,
+  scaffold_dependency: 0.25, dominant_error_type: "structural",
+  error_distribution: { structural: 3, application: 1 }, visual_engagement_count: 2,
+  metacognitive_calibration: 0,
+  level_transitions: [{ from_level: "beginner", to_level: "intermediate", theta: 0.29,
+    changed_at: "2026-10-02T12:00:00Z", reason: "独立评测表现提升" }],
+};
 
 export const quiz: QuizCardPublic = {
   quiz_id: "q", kp_id: "a", message_id: "msg", assessment_kind: "application",

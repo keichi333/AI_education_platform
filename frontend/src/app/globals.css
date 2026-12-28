@@ -222,6 +222,14 @@ progress::-webkit-progress-value { background: var(--status-mastered); transitio
 .status-panel dl { display: grid; grid-template-columns: 1fr auto; gap: 0.75rem; margin-bottom: 1.125rem; }
 .status-panel dd { text-align: right; color: var(--accent-primary); }
 .status-panel p { line-height: 1.75; }
+.profile-level { margin-block: 0.75rem; font-weight: 600; color: var(--accent-primary); }
+.profile-details { font-variant-numeric: tabular-nums; }
+.status-panel .profile-details, .obs-profile .profile-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+}
+.profile-details dd { color: var(--accent-primary); text-align: right; overflow-wrap: anywhere; }
 .status-panel button { display: flex; text-align: left; }
 .status-panel li { display: flex; align-items: center; gap: 0.75rem; padding: 0.4375rem 0; }
 .status-panel li::before { content: ""; width: 0.375rem; height: 0.375rem; background: var(--border-strong); border-radius: 50%; }
@@ -265,6 +273,14 @@ progress::-webkit-progress-value { background: var(--status-mastered); transitio
 .review-queue button:enabled:hover { background: #ffffff85; }
 .review-queue + .path-list { margin-top: 0.5rem; }
 .review-settings dl { grid-template-columns: auto minmax(0, 1fr); font-variant-numeric: tabular-nums; }
+.review-settings .review-strategies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin-bottom: 0.875rem;
+}
+.review-strategies button { justify-content: center; padding: 0.45rem 0.25rem; white-space: normal; overflow-wrap: anywhere; }
+.review-strategies button[aria-pressed=true] { opacity: 1; }
 .review-target { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .review-target .segments { margin: 0 0 0 auto; }
 .review-target button { justify-content: center; padding: 0.35rem 0.48rem; }
@@ -462,6 +478,18 @@ tspan.branch-flash { animation-name: return-svg; }
 .obs-plots, .obs-audit { border-top: 1px solid var(--border-strong); padding-top: 1.4rem; }
 .obs-plots { display: grid; grid-template-columns: 1.15fr 1fr; gap: 3rem; padding-bottom: 1.5rem; }
 .obs-plots section + section { margin-top: 1.25rem; }
+.obs-profile .obs-category { grid-template-columns: 7em minmax(0, 1fr) minmax(2em, auto); }
+.obs-profile details { margin-top: 0.875rem; font-size: var(--text-xs); }
+.obs-profile summary { color: var(--accent-primary); }
+.obs-profile li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.obs-profile li small { flex-basis: 100%; }
+.obs-bkt { display: block; font-size: var(--text-xs); color: var(--ink-secondary); }
 .obs-points h3, .obs-key { display: inline-flex; }
 .obs-key { float: right; gap: 0.875rem; color: var(--ink-secondary); font-size: var(--text-xs); }
 .obs-key span::before { content: ""; display: inline-block; width: 1rem; height: 0.35rem; margin-right: 0.35rem; vertical-align: middle; }
