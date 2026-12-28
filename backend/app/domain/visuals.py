@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
+from .step_svg_layout import validate_step_text_layout
+
 if TYPE_CHECKING:
     from .models import InteractiveWidgetPayload, StepSvgPayload
 
@@ -116,6 +118,8 @@ def validate_step_svg(payload: StepSvgPayload) -> None:
             bounds = value.split("-")
             if not int(bounds[0]) <= int(bounds[-1]) <= count:
                 raise ValueError(f"{attr} 步号越界或倒置")
+
+    validate_step_text_layout(root, count)
 
 
 def _trusted_src(src: str) -> bool:
