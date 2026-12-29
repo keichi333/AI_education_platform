@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 4 Track B（M4-03A/M4-03B 全学科分点量规评分与错因靶向出题）已全栈验收收官；按先后端后前端纪律，已签发 Track C 后端工单 M4-04A 待派发。`
+- **当前阶段**：`Phase 4 Track C 后端 M4-04A 已验收提交（后端 592/592 + 真实 deepseek-flash 大纲 Preview/Commit 与 L2 记忆压缩实测通过）；按先后端后前端纪律，已签发前端工单 M4-04B 待派发。`
 - **最后更新**：`2026-12-29`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -77,8 +77,8 @@
 | `P4-GUARD` | 防作弊加固：评测期间旁问防泄底与受助联动 + 费曼复述 n-gram 反照抄检测（待后续推进） | Codex | [P4-GUARD](docs/tasks/P4-GUARD-branch-anti-cheat-and-copy-guard.md) | `[ ]` 暂缓 |
 | `M4-03A` | Track B 后端：迁移 005、全学科结构化分点量规评分与错因靶向变式出题 | Codex | [M4-03A](docs/tasks/M4-03A-backend-rubric-criteria-and-targeted-quiz.md) | `[x]` 已验收 |
 | `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单与 Track B 全栈验收 | Codex | [M4-03B](docs/tasks/M4-03B-frontend-rubric-checklist-and-track-b-e2e.md) | `[x]` 已验收 |
-| `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、跨课程长期档案与大纲 Preview/Diff/Commit | Codex | [M4-04A](docs/tasks/M4-04A-backend-l2-memory-profiles-and-outline-preview.md) | `[ ]` 待派发 |
-| `M4-04B` | Track C 前端：长期档案入口与重置、入课大纲交互预览修订与 Track C 收官验收（待 `M4-04A` 验收后启动） | Codex | 待签发 | `[ ]` 待规划 |
+| `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、跨课程长期档案与大纲 Preview/Diff/Commit | Codex | [M4-04A](docs/tasks/M4-04A-backend-l2-memory-profiles-and-outline-preview.md) | `[x]` 已验收 |
+| `M4-04B` | Track C 前端：长期档案入口与重置、入课大纲交互预览修订与 Track C 收官验收 | Codex | [M4-04B](docs/tasks/M4-04B-frontend-profiles-and-outline-preview.md) | `[ ]` 待派发 |
 
 ---
 
@@ -166,3 +166,4 @@
 - **2026-12-28 (`P4-UI` & `P4-SVG` 验收通过 — 真实浏览器实测达标)**：独立 Review 全部前后端交付文件并复跑全量校验——后端 `uv run ruff check .` 全绿、`uv run pytest` **554/554 通过**（含 `test_step_svg_layout.py` 36 项中英文包围盒防重叠/越界与纠错重试测试）；前端 `pnpm tsc --noEmit` 0 错、`pnpm vitest run` **75/75 通过**（含 `studio-surfaces.test.ts` 零渐变防回归、`feynman.test.tsx` 原位收起提示与 `branching.test.tsx` 双向锚点高亮测试）、`pnpm build` 成功。真实浏览器（`1440×900` 与 `1280×800`）复验通过：纯色无渐变三层表面对比鲜明、AI 导师纯白卡片（动作语义竖条+胶囊+折叠决策依据）与柔雾蓝学生气泡层次清晰、深色悬浮划选条与右栏旁问聚焦线程卡及主线 `.branch-mark-active` 双向联动流畅，零横向溢出、零控制台与网络报错。
 - **2026-12-29 (`M4-03A` Track B 后端验收通过)**：独立 Review 全部 15 个新增/修改后端文件并复跑 `uv run ruff check .` 全绿、`uv run pytest` **577/577 通过**（含 `test_rubric_criteria_and_targeting.py` 23 项），零外部重依赖。指挥官额外使用真实 `deepseek-flash` 与独立 `:memory:` 库完成非数学学科（生物学《光合作用》）全流程实测：简答题自动生成 4 条 `rubric_criteria` 且未判题公开 DTO 零泄露、不完整作答精准评出 `partial`/`missed` 逐条反馈与 `error_type=structural`、下一轮 `quiz_targeting` 精确捕获 4 条缺失要点并生成新情境靶向变式题。按「先后端验收、后前端联调」纪律，签发前端工单 `M4-03B`。
 - **2026-12-29 (`M4-03B` Track B 全栈收官验收通过)**：独立 Review 全部 4 个前端修改文件并复跑 `pnpm tsc --noEmit` 0 错、`pnpm vitest run` **81/81 通过**、`pnpm build` 成功，确认零渐变红线。指挥官启动临时 `:memory:` 后端与真实 `deepseek-flash` + 浏览器完成全栈联调：粘贴非数学教材《光合作用两阶段》动态生成路径与简答题、确认提交前 `.rubric-checklist` 为 0（零泄露）、提交不完整作答后 `QuizCard` 原位渲染「得分要点 · 已达标 1 / 4」三态核对清单与评注，右栏实时同步主要错因与 BKT/SRS 状态，`1440×900` 与 `1280×800` 均零横向溢出、零控制台与网络报错，验收后已关闭临时服务并确认端口清空。按先后端验收纪律，签发 Track C 后端工单 `M4-04A`。
+- **2026-12-29 (`M4-04A` Track C 后端验收通过)**：独立 Review 全部 23 个新增/修改后端文件并复跑 `uv run ruff check .` 全绿、`uv run pytest` **592/592 通过**（含 `test_track_c_memory_profiles_outline.py` 15 项）。迁移 `006` 无损升级、`PathDraftCache` 防并发重放且不泄露 `raw_text`、`MemoryCompressor` 异步事务外执行+12s 超时+双向隐私正则过滤、`ProfileRepository` 去重沉淀长期档案均一次达标。真实 `deepseek-flash` + `:memory:` 实测计算机网络《HTTP 与会话》：`preview-path` 拆解 3 KP 且无 `raw_text`、`commit-path` 标记 `K1` 已掌握后自动跳过聚焦 `K2`（进度 33.3%）且重放返回 404、`MemoryCompressor` 精准提炼通话类比与误解化解摘要。按先后端后前端纪律，签发前端工单 `M4-04B`。
