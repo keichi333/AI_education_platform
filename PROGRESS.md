@@ -6,8 +6,8 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 4 Track A 与专项体验优化（P4-UI 纯色无渐变 UI V2.0 + P4-SVG 分步图防重叠自审）已全部验收提交；后端 554/554、前端 75/75 全绿，真浏览器 1440/1280 验收通过；Track B/C 暂缓待指令。`
-- **最后更新**：`2026-12-28`
+- **当前阶段**：`Phase 4 Track A 与 UI V2.0/SVG 防重叠专项均已验收同步；正式进入 Track B（先后端后前端），已签发后端工单 M4-03A 待派发。`
+- **最后更新**：`2026-12-29`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
   2. **底层 LLM**：默认 `deepseek-flash`，低延迟环节显式关闭思考模式（`extra_body={"thinking": {"type": "disabled"}}`），统一单次纠错重试与安全降级。
@@ -75,8 +75,8 @@
 | `P4-UI` | 专项体验（前端）：UI V2.0 纯色无渐变重设计（对话层次/旁问线程/输入坞）+ 费曼原位收起提示 + SVG 渲染防重叠兜底 | Codex | [P4-UI](docs/tasks/P4-UI-studio-visual-redesign-and-feynman-placeholder.md) | `[x]` 已验收 |
 | `P4-SVG` | 专项体验（后端）：`step_svg` 中英文文本包围盒防重叠与越界静态自审 + 生成提示词分区约束 | Codex | [P4-SVG](docs/tasks/P4-SVG-backend-step-svg-anti-overlap-validator.md) | `[x]` 已验收 |
 | `P4-GUARD` | 防作弊加固：评测期间旁问防泄底与受助联动 + 费曼复述 n-gram 反照抄检测（待后续推进） | Codex | [P4-GUARD](docs/tasks/P4-GUARD-branch-anti-cheat-and-copy-guard.md) | `[ ]` 暂缓 |
-| `M4-03A` | Track B 后端：迁移 005、全学科结构化分点量规评分与错因靶向变式出题（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
-| `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
+| `M4-03A` | Track B 后端：迁移 005、全学科结构化分点量规评分与错因靶向变式出题 | Codex | [M4-03A](docs/tasks/M4-03A-backend-rubric-criteria-and-targeted-quiz.md) | `[ ]` 待派发 |
+| `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单与 Track B 全栈验收（待 `M4-03A` 验收后启动） | Codex | 待签发 | `[ ]` 待规划 |
 | `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、跨课程长期档案与大纲修订（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
 | `M4-04B` | Track C 前端：长期档案入口与重置、入课大纲交互预览修订（暂缓） | Codex | 待签发 | `[ ]` 暂缓 |
 
