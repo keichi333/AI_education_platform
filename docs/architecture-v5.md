@@ -78,9 +78,57 @@
 
 ---
 
-## 4. 后续模块接口预留摘要（逐模块细化签发）
+## 4. 模块 06 · 学习评价增量设计（`M5-03A`：错因驱动选择题干扰项）
 
-- **`M5-03A`（模块 06 评价）**：`QuizContract` 新增私有字段 `distractor_misconceptions: dict[str, str]`（`to_public()` 严格剥离），Tier-1 选择题判错时直接命中选项对应错因写入 `MisconceptionItem` 并回流至下轮 `quiz_targeting`。
+### 4.1 核心动机与零延迟诊断闭环
+当前 Tier-1 选择题确定性判题（`backend/app/domain/grading.py`）仅返回 `verdict=INCORRECT`，`error_type`、`misconception_tag`、`feedback_md` 均为空：学生选错无法获得针对所选干扰项的精准纠偏，系统也无法将选择题暴露的误解写入 `kp_states.active_misconceptions`、`memory_entries`（`M5-02A` 情景记忆）与下轮 `quiz_targeting`。
+
+`M5-03A` 将选择题干扰项升级为**错因驱动设计（Misconception-Driven Distractors）**：出题阶段为每个错误选项绑定位私有诊断契约；判题阶段依然保持 **Tier-1 纯确定性 0ms 判定（零额外 LLM 调用）**，选错即刻命中对应误解，自动打通：
+`选错干扰项 → 0ms 确定性命中 DistractorDiagnosis → 即时展示靶向 feedback_md → 写入 active_misconceptions + learning_evidence(error_type) + memory_entries(向量情景记忆) → 驱动下轮教学纠偏与 quiz_targeting 靶向变式出题`（**纯后端升级，复用前端现有 `QuizCard` 反馈区，零前端代码改动**）。
+
+### 4.2 私有契约与防泄露边界（`backend/app/domain/models.py`、`memory_compressor.py`）
+- 新增私有值对象 `DistractorDiagnosis(Model)`：
+  - `misconception_tag: Identifier = Field(max_length=80)`：简洁可复用的误解标签（如 `"混淆两次与三次握手"`）；
+  - `error_type: ErrorType = ErrorType.STRUCTURAL`：标准四类错因之一（`structural | deviation | application | metacognitive`）；
+  - `diagnosis: Identifier = Field(max_length=240)`：面向学生的 1–2 句靶向诊断反馈，点明选择该干扰项暴露的思维误区，**严禁泄露标准答案、其他选项正误或评分量规**。
+- `QuizContract`（服务端完整契约）新增私有字段：
+  - `distractor_misconceptions: dict[str, DistractorDiagnosis] = Field(default_factory=dict)`（键为错误选项键，如 `"B"` / `"C"` / `"D"`）。
+- **严防泄露铁律**：
+  - `distractor_misconceptions` **绝不进入 `_QuizFields` 或 `QuizCardPublic`**，`QuizContract.to_public()` 无论判前判后均将其彻底剥离（判后仅在学生选错时，通过既有 `feedback_md` 与 `error_type` 展示被命中的那一条诊断，未选干扰项的内部标签永不下发）；
+  - `backend/app/engine/memory_compressor.py` 的 `_PRIVATE` 正则补充 `distractor_misconceptions`，确保私有字段名绝不进入 L2 摘要或情景记忆。
+
+### 4.3 数据库迁移 `008_phase5_distractor_misconceptions.sql` 与仓储兼容
+- 新增迁移 `backend/app/storage/008_phase5_distractor_misconceptions.sql` 并注册至 `migrations.py`（版本升至 `8`）：
+  ```sql
+  ALTER TABLE quiz_interactions
+  ADD COLUMN distractor_misconceptions_json TEXT NOT NULL DEFAULT '{}';
+  ```
+- `backend/app/storage/quiz_repo.py`：
+  - `insert_quiz` 序列化持久化 `distractor_misconceptions_json`；
+  - `read_quiz` 反序列化还原至 `QuizContract.distractor_misconceptions`（历史迁移旧行默认 `{}` 无损读取）。
+
+### 4.4 出题提示词、强校验与 Tier-1 确定性诊断
+- **`backend/app/engine/prompts.py`（`ACTIONS[A.POP_QUIZ]`）**：
+  - 要求 `question_type == "single_choice"` 时，每个错误选项都必须对应一个真实的典型学习误区（而非随意凑数），并在 `distractor_misconceptions` 中为**每一个错误选项键**提供 `{misconception_tag, error_type, diagnosis}`；非单选题输出 `{}`。
+- **`backend/app/engine/executor.py`（`QuizDraft` + `validate_quiz`）**：
+  - `QuizDraft` 增加 `distractor_misconceptions: dict[str, DistractorDiagnosis] = Field(default_factory=dict)`；
+  - 单选题强校验（触发 `complete_json` 统一单次纠错重试）：
+    1. `set(quiz.distractor_misconceptions.keys()) == {o.key for o in quiz.options if o.key != quiz.expected_answer}`（必须精准覆盖全部错误选项，严禁包含 `expected_answer` 或不存在的键）；
+    2. 每一条 `diagnosis` 与 `misconception_tag` 必须通过 `_contains_private_text(quiz, ...)` 检查（不得泄露答案/量规/解析）；
+    3. 每个 `option.text` 不得包含对应 `misconception_tag`（长度 `>= 4` 时）或显性正误/干扰标注（如 `（错误）`/`（误区）`），防止题面直接暴露干扰意图。
+  - 非单选题强校验：`distractor_misconceptions` 必须为空 dict。
+- **`backend/app/domain/grading.py`（`deterministic_grade`）**：
+  - 当 `question_type == SINGLE_CHOICE` 且判定 `not correct` 时，按大小写无关查找 `given` 对应的 `DistractorDiagnosis`：
+    - 命中时直接返回 `GradeResult(verdict=INCORRECT, error_type=diag.error_type, misconception_tag=diag.misconception_tag, feedback_md=diag.diagnosis, criteria_results=...)`；
+    - 历史旧题无映射（`{}`）时保持原有 `error_type=None, misconception_tag=None, feedback_md=""` 无损兼容。
+- **`backend/app/engine/evaluator.py`（纵深防御）**：
+  - 在 `_evaluate` 拿到 Tier-1 `grade` 后，同样执行 `_contains_private_text` 兜底净化（若异常历史数据意外触发私密文本，安全置空而非透出前端或写入记忆）；
+  - 既有 `_commit` / `_apply_grade` 无需重构即可自动将 `grade.misconception_tag` 与 `grade.feedback_md` 事务外向量化、写入 `kp_states.active_misconceptions` 与 `memory_entries`，并将 `grade.error_type` 写入 `learning_evidence` 与长期档案统计，完整闭合到下轮 `quiz_targeting`。
+
+---
+
+## 5. 后续模块接口预留摘要（逐模块细化签发）
+
 - **`M5-04A/B`（模块 04 规划）**：`QuizContract` 新增 `hints_given: list[str]` 与 `max_hints: int = 3`，`/hint` 按 1→2→3 阶递增生成不泄底提示；规划/执行提示词加入反迎合条款。
 - **`M5-05A/B`（模块 01 教材溯源）**：新增 `GET /api/v1/courses/{course_id}/chunks?ids=...`（只返回受控切片，不暴露全书 `raw_text`）；前端知识点与讲解卡渲染极轻 `[原文]` 角标与冷白浮窗。
 - **`M5-06A/B`（模块 05 费曼可教代理）**：费曼动作生成带典型误解的「小迷糊同伴」请教开场（`feynman_persona` 区块），学生纠错回答进入既有费曼评分与双图对照闭环。
