@@ -701,7 +701,16 @@ class QuizCardPublic(_QuizFields):
         return self
 
 
+class DistractorDiagnosis(Model):
+    misconception_tag: Identifier = Field(max_length=80)
+    error_type: ErrorType = ErrorType.STRUCTURAL
+    diagnosis: Identifier = Field(max_length=240)
+
+
 class QuizContract(_QuizFields):
+    distractor_misconceptions: dict[str, DistractorDiagnosis] = Field(
+        default_factory=dict
+    )
     rubric_criteria: list[RubricCriterion] = Field(default_factory=list)
     criteria_results: list[CriterionResult] = Field(default_factory=list)
     expected_answer: str = ""

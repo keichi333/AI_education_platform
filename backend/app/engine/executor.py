@@ -9,6 +9,7 @@ from pydantic import Field
 from app.domain.grading import deterministic_grade
 from app.domain.models import (
     AssessmentKind,
+    DistractorDiagnosis,
     Identifier,
     LearnerProfile,
     Model,
@@ -23,7 +24,7 @@ from app.domain.models import (
 )
 from app.domain.models import TeachingAction as A
 from app.engine import prompts
-from app.engine.evaluator import _safe_hint
+from app.engine.evaluator import _contains_private_text, _safe_hint
 from app.engine.llm_client import LLMCallOptions, LLMClient
 
 
@@ -36,11 +37,51 @@ class QuizDraft(Model):
     rubric: str = ""
     rubric_criteria: list[RubricCriterion] = Field(default_factory=list)
     explanation: Identifier
+    distractor_misconceptions: dict[str, DistractorDiagnosis] = Field(
+        default_factory=dict
+    )
+
+
+def _validate_distractors(quiz: QuizContract) -> None:
+    mapping = quiz.distractor_misconceptions
+    wrong_keys = {o.key for o in quiz.options if o.key != quiz.expected_answer}
+    if set(mapping) != wrong_keys:
+        raise ValueError("distractor_misconceptions 必须且仅覆盖所有错误选项键")
+    visible = [
+        *(o.text for o in quiz.options),
+        quiz.explanation,
+        *(c.description for c in quiz.rubric_criteria),
+        *(c.id for c in quiz.rubric_criteria),
+    ]
+    if any("distractor_misconceptions" in text.casefold() for text in visible):
+        raise ValueError("公开内容不得包含内部诊断字段名")
+    for diag in mapping.values():
+        if _contains_private_text(quiz, diag.diagnosis) or _contains_private_text(
+            quiz, diag.misconception_tag
+        ):
+            raise ValueError("干扰项诊断和标签不得透露答案、选项正误、量规或解析")
+        if any(
+            len(other.misconception_tag) >= 4
+            and other.misconception_tag in diag.diagnosis
+            for other in mapping.values()
+            if other.misconception_tag != diag.misconception_tag
+        ):
+            raise ValueError("诊断不得包含其他选项的误解标签")
+        for text in visible:
+            if diag.diagnosis in text or (
+                len(diag.misconception_tag) >= 4 and diag.misconception_tag in text
+            ):
+                raise ValueError("选项、解析或评分要点不得照抄干扰项诊断或误解标签")
 
 
 def validate_quiz(quiz: QuizContract) -> None:
     if not quiz.prompt_md.strip() or not quiz.expected_answer.strip():
         raise ValueError("题干与标准答案不能为空")
+    if (
+        quiz.question_type != QuestionType.SINGLE_CHOICE
+        and quiz.distractor_misconceptions
+    ):
+        raise ValueError("非单选题不能包含干扰项错因映射")
     criteria = quiz.rubric_criteria
     if len(criteria) > 6 or len({c.id for c in criteria}) != len(criteria):
         raise ValueError("评分要点最多六条，标识必须唯一")
@@ -61,7 +102,10 @@ def validate_quiz(quiz: QuizContract) -> None:
             raise ValueError("单选题需要至少两个互异非空选项，标准答案必须是有效选项键")
         if any(
             not re.fullmatch("[A-Za-z]", o.key)
-            or re.search(r"[✅✓✔]|[（(]正确[)）]", o.text)
+            or re.search(
+                r"[✅✓✔❌✗✘]|[（(【\[]\s*(?:正确|错误|误区|错因)\s*[)）】\]]|干扰项",
+                o.text,
+            )
             for o in quiz.options
         ):
             raise ValueError("请使用单个字母作为选项键且不标记正误")
@@ -76,6 +120,14 @@ def validate_quiz(quiz: QuizContract) -> None:
             for a in quiz.accepted_answers
         ):
             raise ValueError("单选题只能有一个正确选项")
+        _validate_distractors(quiz)
+        # An option text such as "B" must not shadow another option's key.
+        for option in quiz.options:
+            if any(
+                deterministic_grade(quiz, answer) is None
+                for answer in (option.key, option.text)
+            ):
+                raise ValueError("选项键和选项全文必须能唯一确定作答")
     elif quiz.question_type in (QuestionType.NUMERIC, QuestionType.SHORT_ANSWER):
         if quiz.options:
             raise ValueError("非单选题不能带选项")

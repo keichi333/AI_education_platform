@@ -112,6 +112,7 @@ def _numeric(keys: list[str], answer: str) -> bool | None:
 def deterministic_grade(contract: QuizContract, user_answer: str) -> GradeResult | None:
     if not user_answer.strip():
         return None
+    diagnosis = None
     keys = [contract.expected_answer, *contract.accepted_answers]
     if contract.question_type == QuestionType.SINGLE_CHOICE:
         given = _choice(contract, user_answer)
@@ -119,6 +120,15 @@ def deterministic_grade(contract: QuizContract, user_answer: str) -> GradeResult
         if given is None or None in accepted:
             return None
         correct = given in accepted
+        if not correct:
+            diagnosis = next(
+                (
+                    diag
+                    for key, diag in contract.distractor_misconceptions.items()
+                    if key.casefold() == given.casefold()
+                ),
+                None,
+            )
     elif contract.question_type == QuestionType.NUMERIC:
         correct = _numeric(keys, user_answer)
         if correct is None:
@@ -127,6 +137,9 @@ def deterministic_grade(contract: QuizContract, user_answer: str) -> GradeResult
         return None
     return GradeResult(
         verdict=Verdict.CORRECT if correct else Verdict.INCORRECT,
+        error_type=diagnosis.error_type if diagnosis else None,
+        misconception_tag=diagnosis.misconception_tag if diagnosis else None,
+        feedback_md=diagnosis.diagnosis if diagnosis else "",
         criteria_results=[
             CriterionResult(
                 id=c.id,

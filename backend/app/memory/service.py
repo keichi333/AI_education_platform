@@ -16,12 +16,15 @@ class TurnContext:
 
 
 def _quiz_targeting(state: KPState, history: dict) -> dict:
+    recent = sorted(
+        (m for m in state.active_misconceptions if not m.resolved),
+        key=lambda m: m.detected_at,
+        reverse=True,
+    )
     return {
         "active_misconceptions": [
-            {"tag": m.tag, "description": m.description}
-            for m in state.active_misconceptions
-            if not m.resolved
-        ][:3],
+            {"tag": m.tag, "description": m.description} for m in recent[:3]
+        ],
         "recent_error_type": history["recent_error_type"],
         "recent_missed_criteria": [
             r["description"]

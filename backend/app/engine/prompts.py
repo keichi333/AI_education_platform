@@ -94,10 +94,15 @@ ACTIONS = {
 仅输出 JSON，字段格式为 {"question_type":"single_choice","prompt_md":"完整题干",
 "options":[{"key":"A","text":"选项内容"},{"key":"B","text":"另一选项"}],
 "expected_answer":"A","accepted_answers":[],"rubric":"判定标准","explanation":"提交后解析",
+"distractor_misconceptions":{"B":{"misconception_tag":"简洁可复用的误解标签","error_type":"structural","diagnosis":"一至两句指向该误区的纠偏反馈"}},
 "rubric_criteria":[{"id":"c1","description":"第一项可验证的得分要点","weight":1.0},{"id":"c2","description":"第二项可验证的得分要点","weight":1.0}]}。
 依据当前教材和题型生成 2–4 个互不重复的要点，简答题必须提供 rubric 和 rubric_criteria。每项用唯一编号和正权重，描述判后可展示的具体表现，题干和选项不得照抄量规。
 若 quiz_targeting 有未解决的误解、近期错因或上次未达标的要点，优先围绕这些薄弱点设计同构变式题，改变情境或条件，不重复原题。
 question_type 可为 single_choice、numeric 或 short_answer。单选至少两个互异选项，答案只能是一个键；
+单选题每个错误选项须源自真实典型误解，禁止凑数。distractor_misconceptions 必须且仅覆盖全部错误选项键。
+misconception_tag 最多80字，error_type 仅限 structural、deviation、application、metacognitive 之一。
+diagnosis 最多240字，说明该思路的问题与改进方向。标签和反馈不得泄露答案、其他选项正误、量规或解析。
+题面不得出现内部标签、诊断或干扰项标记。非单选题 distractor_misconceptions 为 {}。
 其余类型 options 为空，数值题答案使用可解析数值。题干不得出现答案、解析或正确选项标记。""",
 }
 

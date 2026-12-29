@@ -278,7 +278,7 @@ async def test_mixed_session(env, monkeypatch):
         timeline[1]["thread_id"] == bid and timeline[2]["student_intent"] == "off_topic"
     )
     first, second = body["kp_snapshots"]
-    assert first["active_misconception_count"] == 1
+    assert first["active_misconception_count"] == 2  # 旁问与选错干扰项各一条
     assert first["independent_attempts"] == 2 and first["assisted_attempts"] == 1
     assert first["qualitative_verified"] and first["learning_stage"] == "mastered"
     retention = json.loads(

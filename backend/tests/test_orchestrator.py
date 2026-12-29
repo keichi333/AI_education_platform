@@ -142,6 +142,12 @@ def choice(**changes):
         "prompt_md": "哪一项符合条件？",
         "options": [{"key": "A", "text": "正向"}, {"key": "B", "text": "反向"}],
         "expected_answer": "A",
+        "distractor_misconceptions": {
+            "B": {
+                "misconception_tag": "方向颠倒",
+                "diagnosis": "请核对推理的起点和终点。",
+            }
+        },
         "rubric": "内部量规",
         "explanation": "私有解析",
     } | changes

@@ -79,7 +79,7 @@ async def test_upgrade_v2_session(monkeypatch):
         old = await save(CourseRepository(":memory:", conn), chain())
         before = dict((await conn.execute_fetchall("SELECT * FROM sessions"))[0])
         for _ in range(2):
-            assert await migrations.run_migrations(conn) == 7
+            assert await migrations.run_migrations(conn) == 8
         after = dict((await conn.execute_fetchall("SELECT * FROM sessions"))[0])
         assert after == before | {"remediation_stack_json": "[]"}
         data = await load_path(conn, old.mastery_path.id, old.session.id)

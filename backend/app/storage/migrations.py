@@ -19,6 +19,7 @@ _MIGRATIONS = (
     "005_phase4_rubric_criteria.sql",
     "006_phase4_memory_and_profiles.sql",
     "007_memory_fts5.sql",
+    "008_phase5_distractor_misconceptions.sql",
 )
 
 

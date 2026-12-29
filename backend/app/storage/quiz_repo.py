@@ -73,6 +73,9 @@ async def read_quiz(conn: Connection, quiz_id: str) -> Interaction:
         **fields,
         quiz_id=quiz_id,
         options=json.loads(row["options_json"]),
+        distractor_misconceptions=json.loads(
+            row["distractor_misconceptions_json"] or "{}"
+        ),
         accepted_answers=json.loads(row["accepted_answers_json"]),
         rubric_criteria=json.loads(row["rubric_criteria_json"]),
         criteria_results=json.loads(row["criteria_results_json"]),
@@ -120,8 +123,8 @@ async def insert_quiz(
         """INSERT INTO quiz_interactions(id,session_id,thread_id,path_id,kp_id,turn_id,
         message_id,assessment_kind,question_type,prompt_md,options_json,expected_answer,
         accepted_answers_json,rubric,rubric_criteria_json,criteria_results_json,
-        explanation,hint_text,assistance_used,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        distractor_misconceptions_json,explanation,hint_text,assistance_used,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             contract.quiz_id,
             session_id,
@@ -142,6 +145,13 @@ async def insert_quiz(
             ),
             json.dumps(
                 [r.model_dump() for r in contract.criteria_results], ensure_ascii=False
+            ),
+            json.dumps(
+                {
+                    k: v.model_dump()
+                    for k, v in contract.distractor_misconceptions.items()
+                },
+                ensure_ascii=False,
             ),
             contract.explanation,
             contract.hint_text,

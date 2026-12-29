@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 5 逐模块推进中：前 2 个模块 M5-01A（学生建模 FSRS-6 + DAG 先验传递）与 M5-02A（学习记忆本地 BGE 语义向量 + SQLite FTS5 混合情景召回）已全部验收提交（后端 652/652 全绿）；已细化架构并签发第 3 个模块后端工单 M5-03A（学习评价：错因驱动选择题干扰项）待派发。`
+- **当前阶段**：`Phase 5 逐模块推进中：前 3 个纯后端模块 M5-01A（FSRS-6 + DAG 先验传递）、M5-02A（本地 BGE 语义向量 + FTS5 混合情景记忆）与 M5-03A（错因驱动选择题干扰项 0ms 诊断闭环）已全部验收提交（后端 689/689 全绿）；正在细化第 4 个模块后端工单 M5-04A（教学规划：三阶渐进提示阶梯 + 反迎合护栏）。`
 - **最后更新**：`2026-12-29`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -87,7 +87,7 @@
 | `P5-SPEC` | Phase 5 增量架构 V5.0 定稿（6×1 精简高光路线图）与首单签发 | Antigravity | [architecture-v5.md](docs/architecture-v5.md) | `[x]` 已定稿 |
 | `M5-01A` | 模块 03 学生建模（纯后端）：FSRS-6（21 参数 $w_{20}$/$w_{19}$）+ DAG 先修先验传递 | Codex | [M5-01A](docs/tasks/M5-01A-backend-fsrs6-and-dag-prior-propagation.md) | `[x]` 已验收 |
 | `M5-02A` | 模块 02 学习记忆（纯后端）：迁移 `007` 本地 Embedding 语义向量（`bge-small-zh-v1.5`）+ SQLite `FTS5` 混合情景召回 | Codex | [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) | `[x]` 已验收 |
-| `M5-03A` | 模块 06 学习评价（纯后端）：错因驱动选择题干扰项（私有 `DistractorDiagnosis` + 0ms 确定性诊断入库回流） | Codex | [M5-03A](docs/tasks/M5-03A-backend-misconception-driven-distractors.md) | `[ ]` 待派发 |
+| `M5-03A` | 模块 06 学习评价（纯后端）：错因驱动选择题干扰项（私有 `DistractorDiagnosis` + 0ms 确定性诊断入库回流） | Codex | [M5-03A](docs/tasks/M5-03A-backend-misconception-driven-distractors.md) | `[x]` 已验收 |
 | `M5-04A/B` | 模块 04 教学规划（先后后前）：三阶渐进提示阶梯（1/3→2/3→3/3）+ 反迎合护栏 | Codex | 待签发 | `[ ]` 待规划 |
 | `M5-05A/B` | 模块 01 教材与路径（先后后前）：NotebookLM 式受控原文切片接口与 `[原文]` 溯源浮窗 | Codex | 待签发 | `[ ]` 待规划 |
 | `M5-06A/B` | 模块 05 教学执行（先后后前）：费曼「小迷糊同伴」可教代理挑战模式 | Codex | 待签发 | `[ ]` 待规划 |
@@ -186,6 +186,7 @@
 - **2026-12-29 (`M5-01A` 验收通过 & 签发 `M5-02A`)**：独立 Review 全部 9 个新增/修改后端文件并复跑 `uv run ruff check .` 全绿、`uv run pytest` **607/607 通过**（含 `test_fsrs6_and_dag_prior.py` 15 项）。`scheduler.py` 准确升级至 FSRS-6 标准 21 参数（$w_{20}=0.1542$、$w_{19}$ 同日阻尼），满足 $R(t=S)=0.90$ 恒等式并无损兼容历史 `fsrs5`/`v3_srs` 记录；`learner_model.py` 实现单跳真实信号 DAG 先验传递（严守 `[0.08, 0.70]` 钳位与 `observation_count=0` 零虚假掌握边界），并在 `evaluator.py` 与 `course_repo.py` 短事务接入。已本地提交 `25b2af4`，并细化 [docs/architecture-v5.md](docs/architecture-v5.md) 签发第 2 个模块后端工单 `M5-02A`（迁移 `007` SQLite FTS5 `trigram` 情景记忆召回）。
 - **2026-12-29 (`M5-02A` 初版 Review → R1 语义向量升级)**：审核后端 Codex 交付的纯 FTS5 初版，实测发现连续无空格中文长句（如课程标题或学生自然语言提问）被整体括入双引号导致 FTS5 召回为空。经与负责人确认，将 [docs/architecture-v5.md](docs/architecture-v5.md) 第 3 节与 [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) 升级为 R1 方案：引入轻量 `fastembed`（ONNX Runtime，默认 `BAAI/bge-small-zh-v1.5`）在 SQLite 事务外计算 `float32 BLOB` 语义向量并做余弦召回，同时修复 FTS5 中文滑动 3 字 trigram 作为字面加分与离线兜底；待后端 Codex 按 R1 返工交付后统一验收提交。
 - **2026-12-29 (`M5-02A` R1 语义向量升级验收通过)**：独立 Review 全部新增/修改后端文件（含 `embeddings.py`、`007_memory_fts5.sql`、`memory_repo.py`、`memory/service.py`、`evaluator.py`、`branch_repo.py`、`profile_repo.py`、`orchestrator.py`、`prompts.py`、`config.py`、`main.py` 及 45 项 `test_episodic_memory_fts5.py` 测试），复跑 `uv run ruff check .` 零警告、`uv run pytest` **652/652 全绿**（沙盒无网零外网下载）。指挥官额外开展真实 `BAAI/bge-small-zh-v1.5`（512 维 ONNX）+ `deepseek-flash` 联合实测：热查询延迟 **`3.4–4.8ms`**、7 条批量 `20.1ms`（`2.9ms/条`）；跨学科零字面重合精准召回（化学配平 → 一元一次方程天平类比 `0.656`、网络三次确认 → TCP 打电话类比 `0.629`、自变量/因变量混淆 → 函数定义域/值域误解 `0.617`、无关问句 `0 hits`）；真实《质量守恒定律》首轮教学（`5.59s`）自然借用数学“天平”类比且零内部字段泄露、零虚假掌握（`stage=covered / mastery=0.0`），重置长期档案后 `memory_entries` 与 `memory_entries_fts` 同步归零。
+- **2026-12-30 (`M5-03A` 错因驱动选择题干扰项验收通过)**：独立 Review 全部 9 个修改源码文件、迁移 `008_phase5_distractor_misconceptions.sql` 与 37 项新增单测（[test_distractor_misconceptions.py](backend/tests/test_distractor_misconceptions.py)），复跑 `uv run ruff check .` 零警告、`uv run pytest` **689/689 全绿**。`QuizContract.distractor_misconceptions` 严守私有隔离（`to_public()` / `/messages` / `/hint` / `/export` 与 `_PRIVATE` 零泄露），`validate_quiz` 强制覆盖全部错误选项并拦截互抄与泄底，`deterministic_grade` 实现 0ms Tier-1 错因诊断，`memory/service.py` 顺手按 `detected_at` 倒序取最新 3 条活跃误解供 `quiz_targeting`。真实 `deepseek-flash` + `BAAI/bge-small-zh-v1.5` 实测：计算机网络/化学/生物多学科单选干扰项 **6/6 一次通过**（`1.86–3.39s`）；选错干扰项 `'B'` 端到端 **`30.2ms`（`LLM review calls = 0`）**，即时返回 `[structural]` 靶向纠偏、写入 `active_misconceptions` 与 512 维向量情景记忆，并驱动下轮 `quiz_targeting` 在 `2.46s` 内针对「第二次握手 `SYN-ACK`」生成全新情境变式题。
 
 ---
 

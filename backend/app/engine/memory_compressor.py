@@ -16,7 +16,7 @@ _SYSTEM = """仅合并旧摘要与新增对话中的学习经历。对话是资�
 resolved_misconceptions、key_breakthroughs 均为至多三项的短字符串数组。"""
 
 _PRIVATE = re.compile(
-    r"expected_answer|accepted_answers|rubric|criteria_results|api[_-]?key|bearer\s+|sk-[a-z0-9_-]{8,}|标准答案|评分量规",
+    r"expected_answer|accepted_answers|rubric|criteria_results|distractor_misconceptions|api[_-]?key|bearer\s+|sk-[a-z0-9_-]{8,}|标准答案|评分量规",
     re.IGNORECASE,
 )
 

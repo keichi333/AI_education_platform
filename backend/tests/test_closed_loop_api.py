@@ -100,6 +100,13 @@ def choice_quiz(**overrides) -> dict:
         ],
         "expected_answer": "A",
         "accepted_answers": ["A"],
+        "distractor_misconceptions": {
+            "B": {
+                "misconception_tag": "忽略等式平衡",
+                "error_type": "application",
+                "diagnosis": "只关注了局部变化，请检查操作前后两边的关系。",
+            }
+        },
         "rubric": "SECRET_RUBRIC_ONLY_SERVER",
         "explanation": "SECRET_EXPLANATION_AFTER_GRADE",
     } | overrides

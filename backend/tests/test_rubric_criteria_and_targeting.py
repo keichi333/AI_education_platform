@@ -60,12 +60,13 @@ async def test_upgrade_v4_existing_quiz(monkeypatch):
             (data.session.id, data.mastery_path.id),
         )
         before = dict((await db.execute_fetchall("SELECT * FROM quiz_interactions"))[0])
-        assert await migrations.run_migrations(db) == 7
-        assert await migrations.run_migrations(db) == 7
+        assert await migrations.run_migrations(db) == 8
+        assert await migrations.run_migrations(db) == 8
         after = dict((await db.execute_fetchall("SELECT * FROM quiz_interactions"))[0])
         assert after == before | {
             "rubric_criteria_json": "[]",
             "criteria_results_json": "[]",
+            "distractor_misconceptions_json": "{}",
         }
         q = (await read_quiz(db, "legacy")).quiz
         assert (

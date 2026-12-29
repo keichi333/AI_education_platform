@@ -42,6 +42,7 @@ from app.domain.models import (
 from app.domain.scheduler import schedule_review
 from app.engine.embeddings import EmbeddingClient, safe_embed
 from app.engine.llm_client import LLMCallOptions, LLMClient, StructuredOutputError
+from app.engine.memory_compressor import _PRIVATE
 from app.storage.course_repo import load_path, refresh_dag_priors
 from app.storage.database import fetch_one
 from app.storage.memory_repo import (
@@ -141,6 +142,8 @@ def _explicit_answer(value: str, text: str) -> bool:
 def _contains_private_text(
     quiz: QuizContract, text: str, *, hint: bool = False
 ) -> bool:
+    if _PRIVATE.search(text):
+        return True
     folded = text.casefold()
     normalized = unicodedata.normalize("NFKC", folded).replace("**", "")
     if any(
@@ -163,8 +166,14 @@ def _contains_private_text(
         key, label = option.key.casefold(), option.text.strip().casefold()
         if key in answers or label in answers:
             answers.add(key)
-            if hint and len(label) > 1:
+            if (hint or quiz.distractor_misconceptions) and len(label) > 1:
                 answers.add(label)
+
+        if quiz.distractor_misconceptions and re.search(
+            rf"(?<![a-z0-9_]){re.escape(key)}\s*(?:项|选项)?\s*(?:是|为)?\s*(?:正确|错误|不对|干扰项)",
+            normalized,
+        ):
+            return True
 
     for answer in answers:
         if len(answer) == 1 or re.fullmatch(r"[+-]?\d+(?:\.\d+)?%?", answer):
@@ -211,6 +220,12 @@ def _normalize_criteria_results(
 def _safe_hint(quiz: QuizContract, text: str) -> None:
     if not text.strip():
         raise ValueError("提示不能为空")
+    if any(
+        d.diagnosis in text
+        or (len(d.misconception_tag) >= 4 and d.misconception_tag in text)
+        for d in quiz.distractor_misconceptions.values()
+    ):
+        raise ValueError("提示不得透露干扰项诊断")
     if _contains_private_text(quiz, text, hint=True):
         raise ValueError("提示不得包含答案或解析，请改成思考方向")
 
@@ -307,7 +322,7 @@ class Evaluator:
             return GradeResult(
                 user_intent=assessment.user_intent, verdict=Verdict.UNGRADED
             )
-        result = GradeResult(
+        return GradeResult(
             **assessment.model_dump(exclude={"criteria_results"}),
             criteria_results=_normalize_criteria_results(
                 quiz.rubric_criteria,
@@ -316,14 +331,6 @@ class Evaluator:
                 quiz=quiz,
             ),
         )
-        # Never persist echoed grading secrets as public feedback or as a misconception.
-        if _contains_private_text(quiz, result.feedback_md):
-            result.feedback_md = ""
-        if result.misconception_tag and _contains_private_text(
-            quiz, result.misconception_tag
-        ):
-            result.misconception_tag = None
-        return result
 
     async def evaluate_quiz_submission(
         self, quiz_id: str, request_id: str, user_answer: str
@@ -363,6 +370,13 @@ class Evaluator:
             grade = None if conversation else deterministic_grade(item.quiz, answer)
             if grade is None:
                 grade = await self._review(item.quiz, answer)
+            # Both tiers pass the same disclosure check before embedding or persistence.
+            if _contains_private_text(item.quiz, grade.feedback_md):
+                grade.feedback_md = ""
+            if grade.misconception_tag and _contains_private_text(
+                item.quiz, grade.misconception_tag
+            ):
+                grade.misconception_tag = None
             return await self._commit(item, answer, grade, conversation)
         except BaseException:
             # Cancellation, transport or persistence errors must not strand the claim.
