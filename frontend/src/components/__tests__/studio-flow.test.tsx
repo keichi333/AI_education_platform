@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Page from "../../app/page";
 import * as api from "../../lib/api";
 import { streamTutorTurn } from "../../lib/sse";
 import type { Studio } from "../../lib/useStudio";
 import { fixture, quiz, state } from "./studioFixture";
-import type { QuizCardPublic, QuizResult } from "../../types/tutor";
+import type { CriterionResult, QuizCardPublic, QuizResult } from "../../types/tutor";
 
 vi.mock("../../lib/api");
 vi.mock("../../lib/sse");
@@ -32,6 +32,53 @@ it("restores the unfinished card once and distinguishes coverage from mastery", 
   expect(screen.getByRole("img",{name:"已掌握"})).toBeTruthy();
   expect(screen.getAllByText("已学覆盖")).toHaveLength(2);
   expect(streamTutorTurn).not.toHaveBeenCalled();
+});
+
+const criteria: CriterionResult[] = [
+  { id: "a", status: "met", description: String.raw`写出 \(x^2\)`, note: "  " },
+  { id: "b", status: "partial", description: "说明适用条件", note: String.raw`还需说明 \(x > 0\)` },
+  { id: "c", status: "missed", description: "检验结论", note: "请代入原式检验" },
+];
+
+it.each(["awaiting_input", "grading", "abandoned"] as const)("hides unexpected criterion data while %s", async status => {
+  const card = { ...quiz, status, criteria_results: criteria };
+  data.active_quiz = status === "abandoned" ? null : card;
+  data.messages[0].blocks[0].payload = card;
+  render(<Page/>);
+  await screen.findByText(quiz.prompt_md);
+  expect(screen.queryByRole("region", { name: "得分要点核对" })).toBeNull();
+  expect(screen.queryByText("检验结论")).toBeNull();
+});
+
+it("shows only fully met items in the count and renders math in descriptions and notes", async () => {
+  data.active_quiz = null;
+  data.session.interaction_state = "idle";
+  data.messages[0].blocks[0].payload = { ...quiz, status: "graded", verdict: "partial",
+    feedback_md: "总体反馈", criteria_results: criteria, explanation: "完整解析" };
+  render(<Page/>);
+  const section = await screen.findByRole("region", { name: "得分要点核对" });
+  expect(section.previousElementSibling?.textContent).toBe("总体反馈");
+  expect(section.nextElementSibling?.textContent).toBe("解析");
+  const list = within(section);
+  expect(list.getByText("已达标 1 / 3")).toBeTruthy();
+  const rows = list.getAllByRole("listitem");
+  expect(rows.map(row => row.dataset.status)).toEqual(["met", "partial", "missed"]);
+  for (const [i, label] of ["已达标", "部分达标", "待补全"].entries()) {
+    expect(within(rows[i]).getByText(label).querySelector("svg")).toBeTruthy();
+  }
+  expect(rows[0].querySelector(".katex")).toBeTruthy();
+  expect(rows[0].querySelector(".rubric-note")).toBeNull();
+  expect(rows[1].querySelector(".rubric-note .katex")).toBeTruthy();
+  expect(within(rows[2]).getByText("请代入原式检验")).toBeTruthy();
+});
+
+it.each([{}, { criteria_results: [] }])("omits the checklist for historical graded cards with %j", async fields => {
+  data.active_quiz = null;
+  data.session.interaction_state = "idle";
+  data.messages[0].blocks[0].payload = { ...quiz, status: "graded", feedback_md: "历史反馈", ...fields };
+  const { container } = render(<Page/>);
+  await screen.findByText("历史反馈");
+  expect(container.querySelector(".rubric-checklist")).toBeNull();
 });
 
 it("requests a server hint, locks a double submission, then continues without a user bubble", async () => {

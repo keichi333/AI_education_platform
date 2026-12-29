@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { ArrowRight, Lightbulb } from "lucide-react";
-import type { QuizCardPublic, QuizSubmission } from "../../types/tutor";
+import { ArrowRight, CheckCircle2, CircleDot, CircleX, Lightbulb } from "lucide-react";
+import type { CriterionResult, QuizCardPublic, QuizSubmission } from "../../types/tutor";
 import type { Controller } from "../../lib/useStudio";
-import MarkdownMath from "../common/MarkdownMath";
+import MarkdownMath, { InlineMath } from "../common/MarkdownMath";
 
 type Props = {
   quiz: QuizCardPublic;
@@ -13,6 +13,32 @@ type Props = {
 };
 
 const verdicts = { correct: "回答正确", partial: "部分正确", incorrect: "再想一想", ungraded: "未评分" };
+
+const criterionStates = {
+  met: { icon: CheckCircle2, label: "已达标" },
+  partial: { icon: CircleDot, label: "部分达标" },
+  missed: { icon: CircleX, label: "待补全" },
+};
+
+function RubricChecklist({ results }: { results: CriterionResult[] }) {
+  const met = results.filter(item => item.status === "met").length;
+  return <section className="rubric-checklist" aria-label="得分要点核对">
+    <div className="spread">
+      <h4>得分要点</h4>
+      <span>已达标 {met} / {results.length}</span>
+    </div>
+    <ul>{results.map(item => {
+      const { icon: Icon, label } = criterionStates[item.status];
+      return <li key={item.id} data-status={item.status}>
+        <span className="rubric-status"><Icon aria-hidden="true"/>{label}</span>
+        <div className="rubric-detail">
+          <InlineMath>{item.description}</InlineMath>
+          {item.note.trim() && <p className="rubric-note"><InlineMath>{item.note}</InlineMath></p>}
+        </div>
+      </li>;
+    })}</ul>
+  </section>;
+}
 
 export default function QuizCard({ quiz, messageId, blockId, controller, canContinue }: Props) {
   const [answer, setAnswer] = useState("");
@@ -59,6 +85,7 @@ export default function QuizCard({ quiz, messageId, blockId, controller, canCont
     {graded && <div className="feedback">
       {quiz.verdict && <h4 className={quiz.verdict}>{verdicts[quiz.verdict]}</h4>}
       {quiz.feedback_md && math(quiz.feedback_md, "feedback")}
+      {quiz.criteria_results && quiz.criteria_results.length > 0 && <RubricChecklist results={quiz.criteria_results}/>}
       {quiz.explanation && <><h4>解析</h4>{math(quiz.explanation, "explanation")}</>}
       {canContinue && <button className="link" disabled={busy} onClick={() => send({ intent: "continue" })}>
         继续下一步教学 <ArrowRight size={16}/>

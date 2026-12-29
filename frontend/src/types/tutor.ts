@@ -372,6 +372,15 @@ export interface WidgetTelemetry {
   summary?: string;
 }
 
+export type CriterionStatus = "met" | "partial" | "missed";
+
+export interface CriterionResult {
+  id: string;
+  description: string;
+  status: CriterionStatus;
+  note: string;
+}
+
 export interface QuizCardPublic {
   quiz_id: string;
   kp_id: string;
@@ -387,6 +396,7 @@ export interface QuizCardPublic {
   verdict: Verdict | null;
   error_type: ErrorType | null;
   feedback_md: string | null;
+  criteria_results?: CriterionResult[];
   explanation: string | null;    // 仅 status === "graded" 时填充，其余为 null
 }
 
