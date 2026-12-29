@@ -181,6 +181,25 @@ class MemoryRepository:
                 kp_id,
                 thread_id,
             )
+            targeting = None
+            if thread_id == "main":
+                targeting = await fetch_one(
+                    conn,
+                    """WITH history AS (
+                        SELECT rowid AS seq,graded_at,verdict,error_type,criteria_results_json
+                        FROM quiz_interactions
+                        WHERE session_id=? AND path_id=? AND kp_id=? AND thread_id='main'
+                          AND status='graded'
+                    )
+                    SELECT (SELECT error_type FROM history
+                            WHERE verdict IN ('incorrect','partial')
+                            ORDER BY graded_at DESC,seq DESC LIMIT 1) AS recent_error_type,
+                           (SELECT criteria_results_json FROM history
+                            ORDER BY graded_at DESC,seq DESC LIMIT 1) AS results""",
+                    session_id,
+                    path_id,
+                    kp_id,
+                )
         chunks = {c["chunk_id"]: c for c in json.loads(source["chunks_json"])}
         return (
             kp,
@@ -192,4 +211,5 @@ class MemoryRepository:
             bool(previous and previous["widget"]),
             data.profile,
             data.session.diagnostics,
+            dict(targeting) if targeting else None,
         )

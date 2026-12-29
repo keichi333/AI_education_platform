@@ -557,7 +557,21 @@ class AttemptRecord(Model):
     voided: bool = False
 
 
+class RubricCriterion(Model):
+    id: Identifier
+    description: Identifier
+    weight: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+
+
+class CriterionResult(Model):
+    id: Identifier
+    description: str
+    status: Literal["met", "partial", "missed"]
+    note: str = ""
+
+
 class GradeResult(Model):
+    criteria_results: list[CriterionResult] = Field(default_factory=list)
     verdict: Verdict
     error_type: ErrorType | None = None
     feedback_md: str = ""
@@ -606,6 +620,7 @@ class _QuizFields(Model):
 
 
 class QuizCardPublic(_QuizFields):
+    criteria_results: list[CriterionResult] = Field(default_factory=list)
     verdict: Verdict | None = None
     error_type: ErrorType | None = None
     feedback_md: str | None = None
@@ -613,6 +628,8 @@ class QuizCardPublic(_QuizFields):
 
     @model_validator(mode="after")
     def hide_pending_results(self):
+        if self.status != "graded":
+            self.criteria_results = []
         if self.status != "graded" and any(
             x is not None
             for x in (self.verdict, self.error_type, self.feedback_md, self.explanation)
@@ -622,6 +639,8 @@ class QuizCardPublic(_QuizFields):
 
 
 class QuizContract(_QuizFields):
+    rubric_criteria: list[RubricCriterion] = Field(default_factory=list)
+    criteria_results: list[CriterionResult] = Field(default_factory=list)
     expected_answer: str = ""
     accepted_answers: list[str] = Field(default_factory=list)
     rubric: str = ""

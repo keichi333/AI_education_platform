@@ -4,7 +4,7 @@ import re
 import unicodedata
 from decimal import Decimal, localcontext
 
-from .models import GradeResult, QuestionType, QuizContract, Verdict
+from .models import CriterionResult, GradeResult, QuestionType, QuizContract, Verdict
 
 _LABEL = re.compile(r"(?:选(?:择)?\s*)?(?:\(([A-Za-z])\)|([A-Za-z])[.、]?)")
 # Only normalize full-width ASCII and explicit unit powers. NFKC on the
@@ -125,4 +125,14 @@ def deterministic_grade(contract: QuizContract, user_answer: str) -> GradeResult
             return None
     else:
         return None
-    return GradeResult(verdict=Verdict.CORRECT if correct else Verdict.INCORRECT)
+    return GradeResult(
+        verdict=Verdict.CORRECT if correct else Verdict.INCORRECT,
+        criteria_results=[
+            CriterionResult(
+                id=c.id,
+                description=c.description,
+                status="met" if correct else "missed",
+            )
+            for c in contract.rubric_criteria
+        ],
+    )

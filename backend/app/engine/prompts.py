@@ -92,7 +92,10 @@ ACTIONS = {
     A.POP_QUIZ: """生成一道全新的独立检验题，严格按 assessment_kind 设计，不重复上下文中的题目。
 仅输出 JSON，字段格式为 {"question_type":"single_choice","prompt_md":"完整题干",
 "options":[{"key":"A","text":"选项内容"},{"key":"B","text":"另一选项"}],
-"expected_answer":"A","accepted_answers":[],"rubric":"判定标准","explanation":"提交后解析"}。
+"expected_answer":"A","accepted_answers":[],"rubric":"判定标准","explanation":"提交后解析",
+"rubric_criteria":[{"id":"c1","description":"第一项可验证的得分要点","weight":1.0},{"id":"c2","description":"第二项可验证的得分要点","weight":1.0}]}。
+依据当前教材和题型生成 2–4 个互不重复的要点，简答题必须提供 rubric 和 rubric_criteria。每项用唯一编号和正权重，描述判后可展示的具体表现，题干和选项不得照抄量规。
+若 quiz_targeting 有未解决的误解、近期错因或上次未达标的要点，优先围绕这些薄弱点设计同构变式题，改变情境或条件，不重复原题。
 question_type 可为 single_choice、numeric 或 short_answer。单选至少两个互异选项，答案只能是一个键；
 其余类型 options 为空，数值题答案使用可解析数值。题干不得出现答案、解析或正确选项标记。""",
 }

@@ -74,6 +74,8 @@ async def read_quiz(conn: Connection, quiz_id: str) -> Interaction:
         quiz_id=quiz_id,
         options=json.loads(row["options_json"]),
         accepted_answers=json.loads(row["accepted_answers_json"]),
+        rubric_criteria=json.loads(row["rubric_criteria_json"]),
+        criteria_results=json.loads(row["criteria_results_json"]),
     )
     return Interaction(
         quiz,
@@ -117,8 +119,9 @@ async def insert_quiz(
     await conn.execute(
         """INSERT INTO quiz_interactions(id,session_id,thread_id,path_id,kp_id,turn_id,
         message_id,assessment_kind,question_type,prompt_md,options_json,expected_answer,
-        accepted_answers_json,rubric,explanation,hint_text,assistance_used,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        accepted_answers_json,rubric,rubric_criteria_json,criteria_results_json,
+        explanation,hint_text,assistance_used,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             contract.quiz_id,
             session_id,
@@ -134,6 +137,12 @@ async def insert_quiz(
             contract.expected_answer,
             json.dumps(contract.accepted_answers, ensure_ascii=False),
             contract.rubric,
+            json.dumps(
+                [c.model_dump() for c in contract.rubric_criteria], ensure_ascii=False
+            ),
+            json.dumps(
+                [r.model_dump() for r in contract.criteria_results], ensure_ascii=False
+            ),
             contract.explanation,
             contract.hint_text,
             contract.assistance_used,

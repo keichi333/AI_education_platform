@@ -17,6 +17,7 @@ from app.domain.models import (
     QuestionType,
     QuizContract,
     QuizOption,
+    RubricCriterion,
     Verdict,
     VisualMode,
 )
@@ -33,12 +34,20 @@ class QuizDraft(Model):
     expected_answer: Identifier
     accepted_answers: list[str] = Field(default_factory=list)
     rubric: str = ""
+    rubric_criteria: list[RubricCriterion] = Field(default_factory=list)
     explanation: Identifier
 
 
 def validate_quiz(quiz: QuizContract) -> None:
     if not quiz.prompt_md.strip() or not quiz.expected_answer.strip():
         raise ValueError("题干与标准答案不能为空")
+    criteria = quiz.rubric_criteria
+    if len(criteria) > 6 or len({c.id for c in criteria}) != len(criteria):
+        raise ValueError("评分要点最多六条，标识必须唯一")
+    if any(not c.description.strip() or c.weight <= 0 for c in criteria):
+        raise ValueError("评分要点描述不能为空，权重须为正数")
+    if quiz.question_type == QuestionType.SHORT_ANSWER and len(criteria) < 2:
+        raise ValueError("简答题至少需要两条 rubric_criteria 评分要点")
     if quiz.question_type == QuestionType.SINGLE_CHOICE:
         keys = {o.key.casefold() for o in quiz.options}
         texts = {o.text.strip().casefold() for o in quiz.options}
@@ -56,6 +65,10 @@ def validate_quiz(quiz: QuizContract) -> None:
             for o in quiz.options
         ):
             raise ValueError("请使用单个字母作为选项键且不标记正误")
+        if any(
+            c.description in option.text for c in criteria for option in quiz.options
+        ):
+            raise ValueError("选项不得包含评分要点原文")
         correct = next(o for o in quiz.options if o.key == quiz.expected_answer)
         if any(
             a.strip().casefold()
@@ -117,6 +130,8 @@ def execution_messages(
     }
     if decision.action == A.POP_QUIZ:
         payload["assessment_kind"] = quiz_kind(decision, constraints)
+    else:
+        payload.pop("quiz_targeting", None)
     return [
         {"role": "system", "content": prompts.BASE + "\n" + instruction},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},

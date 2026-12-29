@@ -1,7 +1,8 @@
+import json
 from dataclasses import dataclass
 
 from app.domain.learner_model import learner_model_summary
-from app.domain.models import MicroPlan
+from app.domain.models import KPState, MicroPlan
 from app.storage.branch_repo import BranchRepository
 from app.storage.memory_repo import MemoryRepository
 
@@ -10,6 +11,22 @@ from app.storage.memory_repo import MemoryRepository
 class TurnContext:
     planner_summary: dict
     executor_context: dict
+
+
+def _quiz_targeting(state: KPState, history: dict) -> dict:
+    return {
+        "active_misconceptions": [
+            {"tag": m.tag, "description": m.description}
+            for m in state.active_misconceptions
+            if not m.resolved
+        ][:3],
+        "recent_error_type": history["recent_error_type"],
+        "recent_missed_criteria": [
+            r["description"]
+            for r in json.loads(history["results"] or "[]")
+            if r["status"] != "met"
+        ][:4],
+    }
 
 
 class MemoryService:
@@ -49,6 +66,7 @@ class MemoryService:
             previous_widget,
             profile,
             diagnostics,
+            targeting,
         ) = await self.repo.context_data(session_id, path_id, kp_id, thread_id)
         recent = messages[-4:]
         latest_user = next((m for m in reversed(recent) if m["role"] == "user"), None)
@@ -86,5 +104,10 @@ class MemoryService:
                 "source_chunks": chunks,
                 "messages": messages,
                 "last_feedback": feedback,
+                **(
+                    {"quiz_targeting": _quiz_targeting(state, targeting)}
+                    if targeting
+                    else {}
+                ),
             },
         )
