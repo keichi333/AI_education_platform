@@ -52,7 +52,8 @@ def test_cold_start_and_decay(kind, days, difficulty):
     assert not state.review_count and not state.last_review_at
     curve = [retrievability(state, NOW + n * DAY) for n in (0, 1, 2, 30)]
     assert curve[0] == 1 and all(a > b for a, b in pairwise(curve))
-    assert curve[1] == pytest.approx((1 + 19 / 81 / state.stability_days) ** -0.5)
+    factor = 0.9 ** (-1 / 0.1542) - 1
+    assert curve[1] == pytest.approx((1 + factor / state.stability_days) ** -0.1542)
     assert retrievability(state, NOW - DAY) == 1
     assert retrievability(state, NOW.replace(tzinfo=None)) == 1
     assert initial_retention(kind, NOW, 0.99).stability_days == state.stability_days
@@ -100,7 +101,7 @@ def test_lapse_and_projection_do_not_erase_mastery(verdict):
     assert project_retention_public({}, kp, NOW) is None
     kp.retention = lapse.model_dump()
     before = kp.model_copy(deep=True)
-    future = kp.to_public("mastered", NOW + DAY * 1000)
+    future = kp.to_public("mastered", NOW + DAY * 2000)
     assert future.retention.is_due and future.retention.forgetting_risk == 1
     assert future.learning_stage == "mastered" and future.mastery_score == 0.85
     assert kp == before
@@ -240,7 +241,7 @@ async def test_due_review_full_course_and_projection(env):
     rows(env, "UPDATE sessions SET interaction_state='completed'")
     Clock.instant = NOW + 5 * DAY
     queue = (await env.client.get(env.queue)).json()
-    assert queue["due_count"] == 1 and "已到期 1 天" in queue["items"][0]["reason"]
+    assert queue["due_count"] == 1 and "已到期 2 天" in queue["items"][0]["reason"]
     focus = await env.client.post(
         env.path + "/select-kp", json={"kp_id": "kp_1", "action": "focus"}
     )

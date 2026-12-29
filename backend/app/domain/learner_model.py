@@ -5,6 +5,7 @@ import math
 from collections import Counter
 from datetime import datetime
 
+from .dag import Modules
 from .mastery import is_kp_mastered
 from .models import (
     CognitiveState,
@@ -140,12 +141,83 @@ def learner_model_summary(
     }
 
 
+def _bounded_prior(value: float) -> float:
+    return min(0.70, max(0.08, value))
+
+
+def compute_dag_prior(
+    kp: KnowledgePoint, kp_states: dict[str, KPState], declared_level: LearnerLevel
+) -> float:
+    base = _PRIOR[declared_level]
+    signals = []
+    for key in kp.prerequisite_ids:
+        parent = kp_states.get(key)
+        if parent is None:
+            continue
+        belief = parent.cognitive
+        if (
+            belief.get("observation_count", 0) > 0
+            and belief.get("p_mastery") is not None
+        ):
+            signals.append(float(belief["p_mastery"]))
+        elif parent.pre_mastered:
+            signals.append(0.75)
+        elif (
+            parent.learning_stage == LearningStage.MASTERED and parent.mastery_score > 0
+        ):
+            signals.append(parent.mastery_score)
+    if not signals:
+        return base
+    return _bounded_prior(base + 0.30 * (sum(signals) / len(signals) - base))
+
+
+def propagate_dag_priors(
+    modules: Modules,
+    kp_states: dict[str, KPState],
+    declared_level: LearnerLevel,
+    now: datetime,
+) -> dict[str, KPState]:
+    # A prior alone is never evidence for the next edge, regardless of module order.
+    changes = {}
+    for module in modules:
+        for kp in module.knowledge_points:
+            state = kp_states.get(kp.id)
+            if (
+                not kp.prerequisite_ids
+                or state is None
+                or state.pre_mastered
+                or state.learning_stage == LearningStage.MASTERED
+                or state.cognitive.get("observation_count", 0) != 0
+            ):
+                continue
+            prior = compute_dag_prior(kp, kp_states, declared_level)
+            current = state.cognitive.get("p_mastery")
+            if current is None:
+                if prior == _PRIOR[declared_level]:
+                    continue
+            elif abs(current - prior) < 0.005:
+                continue
+            cognitive = initial_cognitive_state(
+                kp.type, declared_level, now, prior_override=prior
+            )
+            changes[kp.id] = state.model_copy(
+                update={"cognitive": cognitive.model_dump()}
+            )
+    return changes
+
+
 def initial_cognitive_state(
-    kp_type: KnowledgeType, declared_level: LearnerLevel, now: datetime
+    kp_type: KnowledgeType,
+    declared_level: LearnerLevel,
+    now: datetime,
+    *,
+    prior_override: float | None = None,
 ) -> CognitiveState:
     transit, slip, guess = _PARAMS[kp_type]
     return CognitiveState(
-        p_mastery=_PRIOR[declared_level],
+        p_mastery=_PRIOR[declared_level]
+        if prior_override is None
+        else _bounded_prior(prior_override),
         p_transit=transit,
         p_slip=slip,
         p_guess=guess,
@@ -161,8 +233,11 @@ def update_bkt(
     *,
     is_independent: bool,
     now: datetime,
+    prior_override: float | None = None,
 ) -> CognitiveState:
-    state = state or initial_cognitive_state(kp_type, declared_level, now)
+    state = state or initial_cognitive_state(
+        kp_type, declared_level, now, prior_override=prior_override
+    )
     if verdict == Verdict.UNGRADED:
         return state
     prior, slip, guess = state.p_mastery, state.p_slip, state.p_guess

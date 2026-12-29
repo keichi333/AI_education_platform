@@ -16,6 +16,7 @@ from app.domain.dag import compute_course_progress
 from app.domain.grading import deterministic_grade
 from app.domain.learner_model import (
     build_learner_diagnostics,
+    compute_dag_prior,
     update_ability_and_level,
     update_bkt,
 )
@@ -40,7 +41,7 @@ from app.domain.models import (
 )
 from app.domain.scheduler import schedule_review
 from app.engine.llm_client import LLMCallOptions, LLMClient, StructuredOutputError
-from app.storage.course_repo import load_path
+from app.storage.course_repo import load_path, refresh_dag_priors
 from app.storage.database import fetch_one
 from app.storage.memory_repo import SCORING_KINDS, insert_evidence, scoring_history
 from app.storage.profile_repo import ProfileRepository
@@ -557,6 +558,9 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
             grade.verdict,
             is_independent=independent,
             now=instant,
+            prior_override=compute_dag_prior(
+                kp, data.states, data.profile.learner_level
+            ),
         )
         state.cognitive = cognitive.model_dump()
         decision = await fetch_one(
@@ -633,6 +637,7 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
         raise QuizConflict("知识点版本冲突")
     data.states[kp.id] = state
     if not retention_only:
+        await refresh_dag_priors(conn, data.path, data.states, data.profile, now)
         delta = build_learner_diagnostics(data.profile, {}, [evaluation.model_dump()])
         _, completed, _ = compute_course_progress(data.path.modules, data.states)
         await ProfileRepository.sync_from_session(

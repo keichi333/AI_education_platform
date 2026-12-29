@@ -175,9 +175,9 @@ def test_diagnostics():
 
 def test_fsrs_curve_weights_and_legacy():
     first = schedule_review(None, K.CONCEPT, "correct", now=NOW)
-    assert first.stability_days == 3.173
-    assert first.fsrs_difficulty == pytest.approx(8.1949 - math.exp(1.069))
-    assert retrievability(first, NOW + timedelta(days=3.173)) == pytest.approx(0.9)
+    assert first.stability_days == 2.3065
+    assert first.fsrs_difficulty == pytest.approx(7.4133 - math.exp(1.6668))
+    assert retrievability(first, NOW + timedelta(days=2.3065)) == pytest.approx(0.9)
     repeat = schedule_review(
         first, K.CONCEPT, "correct", now=NOW + timedelta(hours=5, minutes=59)
     )
@@ -199,9 +199,9 @@ def test_fsrs_curve_weights_and_legacy():
     assert scaled.next_review_at == (NOW + timedelta(days=3)).isoformat()
     later = schedule_review(legacy, K.CONCEPT, "correct", now=NOW + timedelta(days=3))
     assert later.stability_days == pytest.approx(
-        3 * (1 + math.exp(1.54575) * 6.4 * 3 ** (-0.1192) * math.expm1(0.101925))
+        3 * (1 + math.exp(1.8722) * 6.4 * 3 ** (-0.1666) * math.expm1(0.0796))
     )
-    assert later.algorithm == "fsrs5" and 0 <= later.difficulty <= 1
+    assert later.algorithm == "fsrs6" and 0 <= later.difficulty <= 1
 
 
 @pytest.mark.parametrize(
@@ -223,7 +223,13 @@ def test_preset_intervals(strategy, kind, target, multiplier):
     assert (
         state.next_review_at
         == (
-            NOW + timedelta(days=3.173 * 81 / 19 * (target**-2 - 1) * multiplier)
+            NOW
+            + timedelta(
+                days=2.3065
+                * (target ** (-1 / 0.1542) - 1)
+                / (0.9 ** (-1 / 0.1542) - 1)
+                * multiplier
+            )
         ).isoformat()
     )
 

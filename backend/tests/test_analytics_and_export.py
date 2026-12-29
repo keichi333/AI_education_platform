@@ -287,7 +287,8 @@ async def test_mixed_session(env, monkeypatch):
     elapsed = (
         Future.now() - datetime.fromisoformat(retention["last_review_at"])
     ).total_seconds() / 86400
-    expected = (1 + 19 / 81 * elapsed / retention["stability_days"]) ** -0.5
+    factor = 0.9 ** (-1 / 0.1542) - 1
+    expected = (1 + factor * elapsed / retention["stability_days"]) ** -0.1542
     assert first["is_due"] and first["retrievability"] == round(expected, 6)
     assert second["retrievability"] is None
     package = (await download(env, "json")).json()

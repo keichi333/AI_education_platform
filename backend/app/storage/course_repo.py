@@ -13,7 +13,7 @@ from app.domain.dag import (
     compute_path_annotations,
     topological_order,
 )
-from app.domain.learner_model import build_learner_diagnostics
+from app.domain.learner_model import build_learner_diagnostics, propagate_dag_priors
 from app.domain.models import (
     Course,
     CoursePublic,
@@ -222,6 +222,28 @@ async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
     return QuizCardPublic(**data)
 
 
+async def refresh_dag_priors(
+    conn: aiosqlite.Connection,
+    path: MasteryPathPublic,
+    states: dict[str, KPState],
+    profile: LearnerProfile,
+    now: str,
+) -> None:
+    changes = propagate_dag_priors(
+        path.modules, states, profile.learner_level, datetime.fromisoformat(now)
+    )
+    if changes:
+        await conn.executemany(
+            """UPDATE kp_states SET cognitive_json=?, updated_at=?
+            WHERE path_id=? AND kp_id=?""",
+            [
+                (json.dumps(s.cognitive), now, path.id, key)
+                for key, s in changes.items()
+            ],
+        )
+        states.update(changes)
+
+
 class CourseRepository:
     def __init__(self, path: str, memory: aiosqlite.Connection | None = None):
         self.db = Database(path, memory)
@@ -285,7 +307,6 @@ class CourseRepository:
                     qualitative_verified=True,
                 )
             session.diagnostics = build_learner_diagnostics(profile, states, [])
-            result = _Path(path, session, states, profile).public(course.to_public())
             encoded = json.dumps([m.model_dump() for m in modules], ensure_ascii=False)
         async with self.db.write() as conn:
             await conn.execute(
@@ -331,6 +352,7 @@ class CourseRepository:
             if declared:
                 from app.storage.memory_repo import Evidence, insert_evidence
 
+                await refresh_dag_priors(conn, path, states, profile, now)
                 for key in ids:
                     if key in declared:
                         await insert_evidence(
@@ -343,7 +365,7 @@ class CourseRepository:
                                 payload={"event": "pre_mastered_declared"},
                             ),
                         )
-        return result
+        return _Path(path, session, states, profile).public(course.to_public())
 
     async def list_courses(self) -> list[CourseSummary]:
         async with self.db.connection() as conn:

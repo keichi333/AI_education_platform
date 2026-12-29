@@ -456,7 +456,8 @@ class _RetentionFields(Model):
 
 
 class RetentionState(_RetentionFields):
-    algorithm: str = "fsrs5"
+    algorithm: str = "fsrs6"
+    fsrs_decay: float | None = Field(default=None, gt=0.0, le=1.0)
     fsrs_difficulty: float | None = Field(default=None, ge=1, le=10)
     strategy_id: ReviewStrategyId = ReviewStrategyId.DAILY_LONG_TERM
     interval_index: Count = 0

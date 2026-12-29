@@ -19,29 +19,29 @@ from .models import (
 DEFAULT_DESIRED_RETENTION = 0.90
 SAME_SESSION_DAYS = 0.25
 
-FSRS_FACTOR = 19 / 81
-FSRS_DECAY = -0.5
-# FSRS-5 default parameters (open-spaced-repetition/fsrs4anki, The Algorithm).
-_W = (
-    0.40255,
-    1.18385,
-    3.173,
-    15.69105,
-    7.1949,
-    0.5345,
-    1.4604,
-    0.0046,
-    1.54575,
-    0.1192,
-    1.01925,
-    1.9395,
-    0.11,
-    0.29605,
-    2.2698,
-    0.2315,
-    2.9898,
-    0.51655,
-    0.6621,
+# FSRS-6 defaults from open-spaced-repetition/fsrs-rs.
+_W6 = (
+    0.212,
+    1.2931,
+    2.3065,
+    8.2956,
+    6.4133,
+    0.8334,
+    3.0194,
+    0.001,
+    1.8722,
+    0.1666,
+    0.796,
+    1.4835,
+    0.0614,
+    0.2629,
+    1.6483,
+    0.6014,
+    1.8729,
+    0.5425,
+    0.0912,
+    0.0658,
+    0.1542,
 )
 _RATING = {Verdict.INCORRECT: 1, Verdict.PARTIAL: 2, Verdict.CORRECT: 3}
 _COLD_DAYS = {
@@ -113,15 +113,36 @@ def validate_desired_retention(target: float) -> None:
         raise ValueError("目标保持率须在 0.70 至 0.99 之间")
 
 
+def _curve_params(state: RetentionState | None) -> tuple[float, float]:
+    if state is not None and state.algorithm != "fsrs6":
+        return -0.5, 19 / 81
+    decay = -(state.fsrs_decay if state and state.fsrs_decay is not None else _W6[20])
+    return decay, 0.9 ** (1 / decay) - 1
+
+
+_DEFAULT_DECAY, _DEFAULT_FACTOR = _curve_params(None)
+
+
 def _interval(
-    stability: float, target: float, strategy: ReviewStrategyId, kind: KnowledgeType
+    stability: float,
+    target: float,
+    strategy: ReviewStrategyId,
+    kind: KnowledgeType,
+    decay: float = _DEFAULT_DECAY,
+    factor: float = _DEFAULT_FACTOR,
 ) -> float:
-    return stability / FSRS_FACTOR * (target**-2 - 1) * _multiplier(strategy, kind)
+    return (
+        stability * ((target ** (1 / decay) - 1) / factor) * _multiplier(strategy, kind)
+    )
 
 
 def _deadline(state: RetentionState, kp_type: KnowledgeType, anchor: datetime) -> str:
     days = _interval(
-        state.stability_days, state.desired_retention, state.strategy_id, kp_type
+        state.stability_days,
+        state.desired_retention,
+        state.strategy_id,
+        kp_type,
+        *_curve_params(state),
     )
     if not state.review_count and not _COLD_DAYS[kp_type]:
         days = 0
@@ -129,7 +150,7 @@ def _deadline(state: RetentionState, kp_type: KnowledgeType, anchor: datetime) -
 
 
 def _initial_difficulty(rating: int) -> float:
-    return min(10.0, max(1.0, _W[4] - math.exp(_W[5] * (rating - 1)) + 1))
+    return min(10.0, max(1.0, _W6[4] - math.exp(_W6[5] * (rating - 1)) + 1))
 
 
 def _difficulty(state: RetentionState) -> float:
@@ -139,7 +160,7 @@ def _difficulty(state: RetentionState) -> float:
 def _next_parameters(
     previous: RetentionState, rating: int, recall: float, elapsed: float
 ) -> tuple[float, float]:
-    w = _W
+    w = _W6
     if not previous.last_review_at:
         return _initial_difficulty(rating), w[rating - 1]
     d, s = _difficulty(previous), previous.stability_days
@@ -147,7 +168,7 @@ def _next_parameters(
     difficulty = w[7] * _initial_difficulty(4) + (1 - w[7]) * damped
     if elapsed < SAME_SESSION_DAYS:
         # Good repeats are handled by the caller. Hard/Again can shorten the interval.
-        stability = s * math.exp(w[17] * (rating - 3 + w[18]))
+        stability = s * math.exp(w[17] * (rating - 3 + w[18])) * s ** (-w[19])
     elif rating == 1:
         lapse = (
             w[11]
@@ -176,6 +197,7 @@ def initial_retention(
 ) -> RetentionState:
     now = _utc(now)
     state = RetentionState(
+        fsrs_decay=_W6[20],
         stability_days=max(0.5, _COLD_DAYS[kp_type]),
         difficulty=_DIFFICULTY[kp_type],
         retrievability=1.0,
@@ -189,7 +211,8 @@ def initial_retention(
 def retrievability(state: RetentionState, now: datetime) -> float:
     anchor = state.last_review_at or state.last_scheduled_at
     elapsed = max(0.0, (_utc(now) - _parse(anchor)) / _DAY) if anchor else 0.0
-    return (1 + FSRS_FACTOR * elapsed / state.stability_days) ** FSRS_DECAY
+    decay, factor = _curve_params(state)
+    return (1 + factor * elapsed / state.stability_days) ** decay
 
 
 def schedule_review(
@@ -209,7 +232,7 @@ def schedule_review(
     validate_desired_retention(desired_retention)
     now = _utc(now)
     previous = state or initial_retention(kp_type, now, desired_retention)
-    result = previous.model_copy()
+    result = previous.model_copy(update={"algorithm": "fsrs6", "fsrs_decay": _W6[20]})
     last = _parse(previous.last_review_at) if previous.last_review_at else None
     if last:
         now = max(last, now)
@@ -222,7 +245,6 @@ def schedule_review(
         return result
 
     result.strategy_id = strategy_id
-    result.algorithm = "fsrs5"
     result.desired_retention = desired_retention
     result.last_scheduled_at = now.isoformat()
     result.scheduled_after_failure = verdict != Verdict.CORRECT
@@ -295,7 +317,8 @@ def rescale_desired_retention(
         update={
             "desired_retention": desired_retention,
             "strategy_id": strategy_id,
-            "algorithm": "fsrs5",
+            "algorithm": "fsrs6",
+            "fsrs_decay": _W6[20],
             "fsrs_difficulty": _difficulty(state),
         }
     )
@@ -305,7 +328,11 @@ def rescale_desired_retention(
     elif state.next_review_at and _parse(state.next_review_at) > _utc(now):
         remaining = _parse(state.next_review_at) - _utc(now)
         ratio = _interval(1, desired_retention, strategy_id, kp_type) / _interval(
-            1, state.desired_retention, state.strategy_id, kp_type
+            1,
+            state.desired_retention,
+            state.strategy_id,
+            kp_type,
+            *_curve_params(state),
         )
         result.next_review_at = (_utc(now) + remaining * ratio).isoformat()
     return result
