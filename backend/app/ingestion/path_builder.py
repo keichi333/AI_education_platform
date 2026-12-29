@@ -35,6 +35,22 @@ type 只能是 memory、concept、procedure、design。前置 ID 必须出自本
 每个知识点至少引用一个支持其内容的真实 chunk_id。避免重复和无依据的扩写。"""
 
 
+def validate_modules(modules: list[LearningModule], chunks: list[TextChunk]) -> None:
+    source_ids = {c.chunk_id for c in chunks}
+    if len(modules) > 5:
+        raise ValueError("最多包含 5 个模块")
+    seen = set()
+    for order, module in enumerate(modules, 1):
+        if module.id in seen or module.order != order:
+            raise ValueError(
+                f"模块 {module.id} ID 重复或顺序错误，应为第 {order} 个模块"
+            )
+        seen.add(module.id)
+        if len(module.knowledge_points) > 5:
+            raise ValueError(f"模块 {module.id} 最多包含 5 个知识点")
+    validate_mastery_path_dag(modules, valid_chunk_ids=source_ids)
+
+
 async def build_path(
     client: LLMClient,
     chunks: list[TextChunk],
@@ -49,19 +65,9 @@ async def build_path(
         if short
         else "推荐 2–5 个模块，每模块 2–5 个知识点。内容不足时可缩减。"
     )
-    source_ids = {c.chunk_id for c in chunks}
 
     def validate(draft: PathDraft) -> None:
-        seen = set()
-        for order, module in enumerate(draft.modules, 1):
-            if module.id in seen or module.order != order:
-                raise ValueError(
-                    f"模块 {module.id} ID 重复或顺序错误，应为第 {order} 个模块"
-                )
-            seen.add(module.id)
-            if len(module.knowledge_points) > 5:
-                raise ValueError(f"模块 {module.id} 最多包含 5 个知识点")
-        validate_mastery_path_dag(draft.modules, valid_chunk_ids=source_ids)
+        validate_modules(draft.modules, chunks)
 
     payload = {
         "learning_goal": learning_goal,

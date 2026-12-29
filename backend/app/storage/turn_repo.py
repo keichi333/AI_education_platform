@@ -156,6 +156,7 @@ class Turn:
     path_id: str = ""
     kp_id: str = ""
     original_state: str = "idle"
+    assistant_seq: int = 0
     profile: LearnerProfile = field(default_factory=LearnerProfile)
     pending: QuizContract | None = None
     decision: PublicDecisionSummary | None = None
@@ -340,6 +341,7 @@ async def begin(db: Database, turn: Turn, content: str | None):
                 ),
             )
             seq += 1
+        turn.assistant_seq = seq
         await conn.execute(
             sql,
             (

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from app.domain.learner_model import learner_model_summary
 from app.domain.models import KPState, MicroPlan
+from app.engine.memory_compressor import MemoryCompressor, summary_context
 from app.storage.branch_repo import BranchRepository
 from app.storage.memory_repo import MemoryRepository
 
@@ -36,6 +37,16 @@ class MemoryService:
         self.repo = repo
         self.branches = branches or BranchRepository(repo.db)
 
+    async def compress_history(self, session_id, client):
+        if client is None:
+            return
+        previous, existing, rows = await self.repo.compression_window(session_id)
+        if not MemoryCompressor.should_compress(len(rows), 0):
+            return
+        updated = await MemoryCompressor.compress(existing, rows[:-4], client)
+        if updated.compressed_upto_seq > existing.compressed_upto_seq:
+            await self.repo.save_summary(session_id, previous, updated)
+
     async def build_branch_context(
         self, session_id: str, path_id: str, branch_id: str
     ) -> dict:
@@ -67,6 +78,7 @@ class MemoryService:
             profile,
             diagnostics,
             targeting,
+            memory,
         ) = await self.repo.context_data(session_id, path_id, kp_id, thread_id)
         recent = messages[-4:]
         latest_user = next((m for m in reversed(recent) if m["role"] == "user"), None)
@@ -96,12 +108,16 @@ class MemoryService:
             "previous_widget": previous_widget,
             "last_verdict": feedback["verdict"] if feedback else None,
         }
+        compact = summary_context(memory) if memory and memory.rolling_summary else None
+        if compact:
+            summary["memory_summary"] = compact
         return TurnContext(
             summary,
             {
                 "knowledge_point": kp.model_dump(mode="json"),
                 "kp_state": state.model_dump(mode="json"),
                 "source_chunks": chunks,
+                **({"summary_memory": compact} if compact else {}),
                 "messages": messages,
                 "last_feedback": feedback,
                 **(

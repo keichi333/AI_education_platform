@@ -142,6 +142,20 @@ class TeachingOrchestrator:
         self.quiz_repo = quiz_repo
         self.client = llm_client
         self.planner_client = planner_client or llm_client
+        self._compression_tasks: dict[str, asyncio.Task] = {}
+
+    async def close(self):
+        tasks = list(self._compression_tasks.values())
+        # Never cancel a worker while aiosqlite is opening or closing its connection.
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _compress(self, session_id: str):
+        try:
+            await self.memory.compress_history(session_id, self.client)
+        except Exception as exc:  # noqa: BLE001 - an auxiliary task must not invalidate a completed turn
+            logger.warning("Optional summary skipped (%s)", type(exc).__name__)
+        finally:
+            self._compression_tasks.pop(session_id, None)
 
     async def _prepare(self, turn, client, content, hint):
         if turn.thread_id != "main":
@@ -483,6 +497,14 @@ class TeachingOrchestrator:
                         )
                 turn.phase = "persist"
                 state = await turn_repo.complete(self.db, turn, quiz)
+                if (
+                    thread_id == "main"
+                    and turn.assistant_seq >= 8
+                    and session_id not in self._compression_tasks
+                ):
+                    self._compression_tasks[session_id] = asyncio.create_task(
+                        self._compress(session_id)
+                    )
             if turn.visual:
                 yield OrchestratorEvent(
                     "content_block",

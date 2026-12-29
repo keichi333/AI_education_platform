@@ -17,10 +17,12 @@ from app.domain.learner_model import build_learner_diagnostics
 from app.domain.models import (
     Course,
     CoursePublic,
+    EvidenceType,
     KPState,
     KPStatePublic,
     LearnerProfile,
     LearningModule,
+    LearningStage,
     MasteryPathPublic,
     Model,
     QuizCardPublic,
@@ -185,9 +187,18 @@ async def load_path(conn, path_id: str, session_id: str | None = None) -> _Path:
     evidence = await conn.execute_fetchall(
         """SELECT kp_id,thread_id,evidence_type,payload_json FROM learning_evidence
         WHERE session_id=? AND voided=0 AND evidence_type IN
-        ('evaluation_record','behavior_signal','dialogue_signal') ORDER BY created_at,rowid""",
+        ('evaluation_record','behavior_signal','dialogue_signal','intervention_log')
+        AND (evidence_type!='intervention_log' OR
+            CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.event') END='pre_mastered_declared')
+        ORDER BY created_at,rowid""",
         (public.id,),
     )
+    for event in evidence:
+        if (
+            event["evidence_type"] == EvidenceType.INTERVENTION_LOG
+            and event["kp_id"] in states
+        ):
+            states[event["kp_id"]].pre_mastered = True
     public.diagnostics = build_learner_diagnostics(
         profile, states, [dict(row) for row in evidence]
     )
@@ -220,6 +231,8 @@ class CourseRepository:
         course: Course,
         modules: list[LearningModule] | None = None,
         profile: LearnerProfile | None = None,
+        *,
+        pre_mastered_kp_ids: set[str] | None = None,
     ) -> IngestResponse | None:
         if (course.status == "ready") != bool(modules):
             raise ValueError("Only ready courses may have a path")
@@ -240,24 +253,37 @@ class CourseRepository:
         if modules:
             profile = profile or LearnerProfile()
             ids = topological_order(modules)
+            declared = pre_mastered_kp_ids or set()
+            if not declared.issubset(ids):
+                raise ValueError("已掌握列表含有不属于修订大纲的知识点")
+            current = next((key for key in ids if key not in declared), None)
             path = MasteryPathPublic(
                 id=str(uuid4()),
                 course_id=course.id,
                 title=course.title,
                 modules=modules,
-                current_kp_id=ids[0],
+                current_kp_id=current,
                 created_at=now,
                 updated_at=now,
             )
             session = Session(
                 id=str(uuid4()),
                 path_id=path.id,
-                active_kp_id=ids[0],
+                active_kp_id=current,
+                interaction_state="idle" if current else "completed",
                 learner_profile=profile,
                 created_at=now,
                 updated_at=now,
             ).to_public()
             states = {key: KPState(kp_id=key) for key in ids}
+            for key in declared:
+                states[key] = KPState(
+                    kp_id=key,
+                    pre_mastered=True,
+                    learning_stage=LearningStage.MASTERED,
+                    mastery_score=1.0,
+                    qualitative_verified=True,
+                )
             session.diagnostics = build_learner_diagnostics(profile, states, [])
             result = _Path(path, session, states, profile).public(course.to_public())
             encoded = json.dumps([m.model_dump() for m in modules], ensure_ascii=False)
@@ -272,24 +298,51 @@ class CourseRepository:
             await conn.execute(
                 """INSERT INTO mastery_paths(id,course_id,title,modules_json,current_kp_id,created_at,updated_at)
                 VALUES(?,?,?,?,?,?,?)""",
-                (path.id, course.id, path.title, encoded, ids[0], now, now),
+                (path.id, course.id, path.title, encoded, current, now, now),
             )
             await conn.executemany(
-                "INSERT INTO kp_states(path_id,kp_id,updated_at) VALUES(?,?,?)",
-                [(path.id, key, now) for key in ids],
+                """INSERT INTO kp_states(path_id,kp_id,updated_at,learning_stage,mastery_score,
+                qualitative_verified) VALUES(?,?,?,?,?,?)""",
+                [
+                    (
+                        path.id,
+                        s.kp_id,
+                        now,
+                        s.learning_stage,
+                        s.mastery_score,
+                        s.qualitative_verified,
+                    )
+                    for s in states.values()
+                ],
             )
             await conn.execute(
-                """INSERT INTO sessions(id,path_id,active_kp_id,created_at,updated_at,learner_profile_json)
-                VALUES(?,?,?,?,?,?)""",
+                """INSERT INTO sessions(id,path_id,active_kp_id,interaction_state,created_at,updated_at,learner_profile_json)
+                VALUES(?,?,?,?,?,?,?)""",
                 (
                     session.id,
                     path.id,
-                    ids[0],
+                    current,
+                    session.interaction_state,
                     now,
                     now,
                     profile.model_dump_json(exclude_none=True),
                 ),
             )
+            if declared:
+                from app.storage.memory_repo import Evidence, insert_evidence
+
+                for key in ids:
+                    if key in declared:
+                        await insert_evidence(
+                            conn,
+                            Evidence(
+                                session_id=session.id,
+                                path_id=path.id,
+                                kp_id=key,
+                                evidence_type=EvidenceType.INTERVENTION_LOG,
+                                payload={"event": "pre_mastered_declared"},
+                            ),
+                        )
         return result
 
     async def list_courses(self) -> list[CourseSummary]:

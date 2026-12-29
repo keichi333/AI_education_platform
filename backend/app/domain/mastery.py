@@ -60,6 +60,9 @@ def compute_quantitative_mastery(
 def is_kp_mastered(kp: KnowledgePoint, state: KPState) -> bool:
     if kp.id != state.kp_id:
         raise ValueError("State does not belong to knowledge point")
+    # A recorded outline declaration bypasses prerequisites without inventing attempts.
+    if state.pre_mastered and not state.independent_attempts:
+        return True
     if kp.type in (KnowledgeType.MEMORY, KnowledgeType.PROCEDURE):
         return state.mastery_score >= 0.85 and state.independent_attempts >= 2
     if not state.qualitative_verified:

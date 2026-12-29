@@ -29,9 +29,9 @@ def db_path():
 async def test_migrations(db_path):
     path = db_path
     async with connect_database(path) as db:
-        assert await run_migrations(db) == 5
+        assert await run_migrations(db) == 6
     async with connect_database(path) as db:
-        assert await run_migrations(db) == 5
+        assert await run_migrations(db) == 6
         for name, expected in [
             ("journal_mode", "wal"),
             ("foreign_keys", 1),
@@ -39,7 +39,7 @@ async def test_migrations(db_path):
             ("synchronous", 1),
         ]:
             assert (await db.execute_fetchall(f"PRAGMA {name}"))[0][0] == expected
-        assert len(await db.execute_fetchall("SELECT * FROM schema_migrations")) == 5
+        assert len(await db.execute_fetchall("SELECT * FROM schema_migrations")) == 6
         tables = await db.execute_fetchall(
             "SELECT name FROM sqlite_master WHERE type='table'"
         )
@@ -53,6 +53,7 @@ async def test_migrations(db_path):
             "learning_evidence",
             "quiz_interactions",
             "schema_migrations",
+            "learner_profiles",
             "branches",
         }
         with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
@@ -123,7 +124,7 @@ def test_api_without_key():
         assert response.json() == {
             "status": "ok",
             "model": "deepseek-flash",
-            "db_version": 5,
+            "db_version": 6,
             "llm_configured": False,
         }
         samples = client.get("/api/v1/samples").json()

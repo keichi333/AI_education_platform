@@ -12,8 +12,13 @@ from weakref import WeakValueDictionary
 from openai import OpenAIError
 from pydantic import Field
 
+from app.domain.dag import compute_course_progress
 from app.domain.grading import deterministic_grade
-from app.domain.learner_model import update_ability_and_level, update_bkt
+from app.domain.learner_model import (
+    build_learner_diagnostics,
+    update_ability_and_level,
+    update_bkt,
+)
 from app.domain.mastery import apply_evaluation_update
 from app.domain.models import (
     AssessmentKind,
@@ -38,6 +43,7 @@ from app.engine.llm_client import LLMCallOptions, LLMClient, StructuredOutputErr
 from app.storage.course_repo import load_path
 from app.storage.database import fetch_one
 from app.storage.memory_repo import SCORING_KINDS, insert_evidence, scoring_history
+from app.storage.profile_repo import ProfileRepository
 from app.storage.quiz_repo import (
     Interaction,
     QuizConflict,
@@ -501,23 +507,21 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
     scoring = (
         independent and quiz.assessment_kind in SCORING_KINDS and not retention_only
     )
-    await insert_evidence(
-        conn,
-        item.evidence(
-            EvidenceType.EVALUATION_RECORD,
-            {
-                "verdict": grade.verdict,
-                "error_type": grade.error_type,
-                "criteria_met_count": sum(
-                    r.status == "met" for r in grade.criteria_results
-                ),
-                "criteria_total_count": len(grade.criteria_results),
-                "user_intent": grade.user_intent,
-            },
-            independent=independent,
-            scoring=scoring,
-        ),
+    evaluation = item.evidence(
+        EvidenceType.EVALUATION_RECORD,
+        {
+            "verdict": grade.verdict,
+            "error_type": grade.error_type,
+            "criteria_met_count": sum(
+                r.status == "met" for r in grade.criteria_results
+            ),
+            "criteria_total_count": len(grade.criteria_results),
+            "user_intent": grade.user_intent,
+        },
+        independent=independent,
+        scoring=scoring,
     )
+    await insert_evidence(conn, evaluation)
     history = await scoring_history(conn, item.path_id, quiz.kp_id)
     kp = next(
         k for m in data.path.modules for k in m.knowledge_points if k.id == quiz.kp_id
@@ -628,3 +632,14 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
     if updated.rowcount != 1:
         raise QuizConflict("知识点版本冲突")
     data.states[kp.id] = state
+    if not retention_only:
+        delta = build_learner_diagnostics(data.profile, {}, [evaluation.model_dump()])
+        _, completed, _ = compute_course_progress(data.path.modules, data.states)
+        await ProfileRepository.sync_from_session(
+            conn,
+            data.profile,
+            delta,
+            now=now,
+            independent=independent,
+            completed_course_id=data.path.course_id if completed else None,
+        )

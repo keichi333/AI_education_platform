@@ -40,6 +40,7 @@ _EVENTS = frozenset(
         "retell_peeked",
         "clarification",
         "claim_understood",
+        "pre_mastered_declared",
         "level_adjusted",
     }
 )

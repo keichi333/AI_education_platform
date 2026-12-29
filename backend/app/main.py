@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from app.api import branches, courses, paths, quizzes, sessions
+from app.api import branches, courses, paths, profiles, quizzes, sessions
 from app.api.quizzes import ServiceUnavailableError
 from app.config import BACKEND, Settings
 from app.engine.branch_summarizer import BranchSummarizer
@@ -20,6 +20,7 @@ from app.storage.course_repo import CourseRepository, MissingPath, SelectionConf
 from app.storage.database import connect_database
 from app.storage.memory_repo import MemoryRepository
 from app.storage.migrations import run_migrations
+from app.storage.profile_repo import ProfileRepository
 from app.storage.quiz_repo import QuizConflict, QuizNotFound, QuizRepository
 from app.storage.turn_repo import SessionNotFound, TurnConflict
 
@@ -128,6 +129,8 @@ def create_app(
                 app.state.llm_client = client
                 stack.push_async_callback(client.close)
             db = app.state.course_repo.db
+            app.state.profile_repo = ProfileRepository(db)
+            app.state.path_drafts = courses.PathDraftCache()
             app.state.branch_repo = BranchRepository(db)
             app.state.branch_summarizer = BranchSummarizer(app.state.llm_client)
             app.state.memory_service = MemoryService(
@@ -148,11 +151,13 @@ def create_app(
                 app.state.llm_client,
                 planner_client,
             )
+            stack.push_async_callback(app.state.orchestrator.close)
             yield
 
     app = FastAPI(lifespan=lifespan)
     _register_exception_handlers(app)
     app.include_router(courses.router, prefix="/api/v1")
+    app.include_router(profiles.router, prefix="/api/v1")
     app.include_router(paths.router, prefix="/api/v1")
     app.include_router(sessions.router, prefix="/api/v1")
     app.include_router(branches.router, prefix="/api/v1")

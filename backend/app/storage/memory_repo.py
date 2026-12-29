@@ -14,6 +14,7 @@ from app.domain.models import (
     Model,
     Verdict,
 )
+from app.engine.memory_compressor import read_summary
 from app.storage.course_repo import load_path
 from app.storage.database import Database, fetch_one
 
@@ -122,6 +123,34 @@ class MemoryRepository:
         async with self.db.connection() as conn:
             return await scoring_history(conn, path_id, kp_id)
 
+    async def compression_window(self, session_id: str):
+        async with self.db.read() as conn:
+            row = await fetch_one(
+                conn, "SELECT summary_memory_json FROM sessions WHERE id=?", session_id
+            )
+            previous = row["summary_memory_json"]
+            summary = read_summary(previous)
+            # Count real rows after the cursor: failed turns can leave gaps in seq_no.
+            rows = await conn.execute_fetchall(
+                """SELECT m.seq_no,m.role,m.content_md FROM messages m
+                WHERE m.session_id=? AND m.thread_id='main' AND m.status='completed'
+                AND m.seq_no>? AND m.role IN ('user','assistant') AND trim(m.content_md)!=''
+                AND NOT EXISTS (SELECT 1 FROM quiz_interactions q WHERE q.session_id=m.session_id
+                    AND q.thread_id='main' AND (q.message_id=m.id OR q.user_answer=m.content_md))
+                ORDER BY m.seq_no LIMIT 28""",
+                (session_id, summary.compressed_upto_seq),
+            )
+        return previous, summary, [dict(row) for row in rows]
+
+    async def save_summary(self, session_id, previous, summary):
+        async with self.db.write() as conn:
+            # A slower worker must not replace a more recent summary.
+            await conn.execute(
+                """UPDATE sessions SET summary_memory_json=?
+                    WHERE id=? AND summary_memory_json=?""",
+                (summary.model_dump_json(), session_id, previous),
+            )
+
     async def context_data(
         self, session_id: str, path_id: str, kp_id: str, thread_id: str
     ):
@@ -141,6 +170,20 @@ class MemoryRepository:
             source = await fetch_one(
                 conn, "SELECT chunks_json FROM courses WHERE id=?", data.path.course_id
             )
+            summary = None
+            if thread_id == "main":
+                row = await fetch_one(
+                    conn,
+                    "SELECT summary_memory_json FROM sessions WHERE id=?",
+                    session_id,
+                )
+                summary = read_summary(row["summary_memory_json"])
+            # Keep the uncompressed tail only. A missing/invalid summary preserves the old window.
+            cursor = (
+                summary.compressed_upto_seq
+                if summary and summary.rolling_summary
+                else -1
+            )
             # Select only conversational text. Never load card blocks, decisions, answer keys or rubrics.
             messages = await conn.execute_fetchall(
                 """
@@ -150,12 +193,12 @@ class MemoryRepository:
                     FROM (
                         SELECT role,content_md,seq_no,
                             MAX(seq_no) OVER (PARTITION BY COALESCE(turn_id,id)) AS last_seq
-                        FROM messages WHERE session_id=? AND thread_id=?
+                        FROM messages WHERE session_id=? AND thread_id=? AND seq_no>?
                         AND role IN ('user','assistant') AND status='completed' AND content_md!=''
                     )
                 )
                 SELECT role,content_md FROM history WHERE recent<=10 ORDER BY seq_no""",
-                (session_id, thread_id),
+                (session_id, thread_id, cursor),
             )
             takeaways = (
                 await recent_takeaways(conn, session_id) if thread_id == "main" else []
@@ -212,4 +255,5 @@ class MemoryRepository:
             data.profile,
             data.session.diagnostics,
             dict(targeting) if targeting else None,
+            summary,
         )

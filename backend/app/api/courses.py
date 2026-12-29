@@ -1,6 +1,8 @@
 import asyncio
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -9,10 +11,19 @@ from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.config import BACKEND
-from app.domain.models import Course, Identifier, LearnerLevel, LearnerProfile, Model
+from app.domain.models import (
+    CommitPathRequest,
+    Course,
+    Identifier,
+    LearnerLevel,
+    LearnerProfile,
+    LearningModule,
+    Model,
+    PreviewPathPublic,
+)
 from app.engine.llm_client import StructuredOutputError
 from app.ingestion.parser import DocumentParseError, parse_document
-from app.ingestion.path_builder import build_path
+from app.ingestion.path_builder import build_path, validate_modules
 from app.storage.course_repo import CourseSummary, IngestResponse
 
 router = APIRouter(prefix="/courses")
@@ -24,8 +35,47 @@ class IngestRequest(Model):
     learning_goal: Identifier
     raw_text: str | None = None
     sample_id: Identifier | None = None
-    learner_level: LearnerLevel = LearnerLevel.BEGINNER
-    prior_knowledge: str = ""
+    learner_level: LearnerLevel | None = None
+    prior_knowledge: str | None = None
+
+
+@dataclass
+class CourseDraft:
+    course: Course
+    profile: LearnerProfile
+    expires_at: float
+    committing: bool = False
+
+
+class PathDraftCache:
+    """Per-application TTL cache. Lookup and reservation never yield to another request."""
+
+    def __init__(self):
+        self.entries: dict[str, CourseDraft] = {}
+
+    def _expire(self):
+        now = monotonic()
+        for key, draft in list(self.entries.items()):
+            if draft.expires_at <= now:
+                del self.entries[key]
+
+    def store(self, course: Course, profile: LearnerProfile) -> str:
+        self._expire()
+        if len(self.entries) >= 20:
+            del self.entries[next(iter(self.entries))]
+        key = str(uuid4())
+        self.entries[key] = CourseDraft(course, profile, monotonic() + 1800)
+        return key
+
+    def get(self, key: str) -> CourseDraft:
+        self._expire()
+        draft = self.entries.get(key)
+        if not draft or draft.committing:
+            raise HTTPException(404, "大纲草稿不存在或已过期，请重新预览。")
+        return draft
+
+    def discard(self, key: str):
+        self.entries.pop(key, None)
 
 
 async def _source(request: Request) -> tuple[IngestRequest, str, bytes]:
@@ -39,8 +89,8 @@ async def _source(request: Request) -> tuple[IngestRequest, str, bytes]:
             params = IngestRequest(
                 learning_goal=form.get("learning_goal"),
                 title=form.get("title"),
-                learner_level=form.get("learner_level", "beginner"),
-                prior_knowledge=form.get("prior_knowledge", ""),
+                learner_level=form.get("learner_level"),
+                prior_knowledge=form.get("prior_knowledge"),
             )
             return params, filename, await upload.read()
     if media != "application/json":
@@ -70,8 +120,9 @@ async def list_courses(request: Request) -> list[CourseSummary]:
     return await request.app.state.course_repo.list_courses()
 
 
-@router.post("/ingest")
-async def ingest(request: Request) -> IngestResponse:
+async def _prepare(
+    request: Request, *, preview: bool
+) -> tuple[Course, list[LearningModule], LearnerProfile]:
     try:
         params, filename, content = await _source(request)
     except ValidationError:
@@ -108,9 +159,20 @@ async def ingest(request: Request) -> IngestResponse:
             course.title = course.chunks[0].heading
         if app.llm_client is None:
             raise HTTPException(503, "尚未配置教学模型密钥。")
-        profile = LearnerProfile(
-            learner_level=params.learner_level, prior_knowledge=params.prior_knowledge
-        )
+        if params.learner_level is None:
+            previous = await app.profile_repo.get_profile()
+            profile = LearnerProfile(
+                learner_level=previous.effective_level,
+                ability_theta=previous.ability_theta,
+                prior_knowledge=previous.prior_knowledge
+                if params.prior_knowledge is None
+                else params.prior_knowledge,
+            )
+        else:
+            profile = LearnerProfile(
+                learner_level=params.learner_level,
+                prior_knowledge=params.prior_knowledge or "",
+            )
         modules = await build_path(
             app.llm_client,
             course.chunks,
@@ -129,10 +191,66 @@ async def ingest(request: Request) -> IngestResponse:
     else:
         course.status = "ready"
         course.updated_at = datetime.now(UTC).isoformat()
-        return await app.course_repo.save_course(course, modules, profile)
+        return course, modules, profile
 
     course.status = "failed"
     course.updated_at = datetime.now(UTC).isoformat()
     course.error_message = failure.detail
-    await app.course_repo.save_course(course)
+    if not preview:
+        await app.course_repo.save_course(course)
     raise failure
+
+
+@router.post("/ingest")
+async def ingest(request: Request) -> IngestResponse:
+    course, modules, profile = await _prepare(request, preview=False)
+    return await request.app.state.course_repo.save_course(course, modules, profile)
+
+
+@router.post("/preview-path")
+async def preview_path(request: Request) -> PreviewPathPublic:
+    course, modules, profile = await _prepare(request, preview=True)
+    key = request.app.state.path_drafts.store(course, profile)
+    return PreviewPathPublic(
+        draft_id=key,
+        title=course.title,
+        learning_goal=course.learning_goal,
+        source_filename=course.source_filename,
+        source_format=course.source_format,
+        chunk_count=len(course.chunks),
+        modules=modules,
+        learner_level=profile.learner_level,
+        prior_knowledge=profile.prior_knowledge,
+    )
+
+
+@router.post("/commit-path")
+async def commit_path(body: CommitPathRequest, request: Request) -> IngestResponse:
+    cache = request.app.state.path_drafts
+    draft = cache.get(body.draft_id)
+    modules = body.modules
+    validate_modules(modules, draft.course.chunks)
+    profile = draft.profile.model_copy()
+    if body.learner_level is not None and body.learner_level != profile.learner_level:
+        profile = LearnerProfile(
+            learner_level=body.learner_level, prior_knowledge=profile.prior_knowledge
+        )
+    if body.prior_knowledge is not None:
+        profile.prior_knowledge = body.prior_knowledge
+    now = datetime.now(UTC).isoformat()
+    course = draft.course.model_copy(
+        update={
+            "title": (body.title or "").strip() or draft.course.title,
+            "created_at": now,
+            "updated_at": now,
+        }
+    )
+    draft.committing = True
+    try:
+        result = await request.app.state.course_repo.save_course(
+            course, modules, profile, pre_mastered_kp_ids=set(body.pre_mastered_kp_ids)
+        )
+        cache.discard(body.draft_id)
+        return result
+    finally:
+        draft.committing = False

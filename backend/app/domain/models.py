@@ -4,7 +4,14 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 
 class KnowledgeType(StrEnum):
@@ -309,6 +316,60 @@ class LearnerProfile(Model):
     )
 
 
+class SessionSummaryMemory(Model):
+    compressed_upto_seq: Count = 0
+    rolling_summary: str = ""
+    effective_analogies: list[str] = Field(default_factory=list)
+    resolved_misconceptions: list[str] = Field(default_factory=list)
+    key_breakthroughs: list[str] = Field(default_factory=list)
+    updated_at: str | None = None
+
+
+class LongTermProfilePublic(Model):
+    profile_id: str = "default"
+    declared_level: LearnerLevel = LearnerLevel.BEGINNER
+    effective_level: LearnerLevel = LearnerLevel.BEGINNER
+    ability_theta: Ability = -0.6
+    prior_knowledge: str = ""
+    courses_completed_count: Count = 0
+    total_independent_evals: Count = 0
+    dominant_error_type: ErrorType | None = None
+    error_distribution: dict[str, Count] = Field(default_factory=dict)
+    updated_at: str | None = None
+
+
+class PreviewPathPublic(Model):
+    draft_id: Identifier
+    title: str
+    learning_goal: str
+    source_filename: str
+    source_format: Literal["markdown", "pdf", "text"]
+    chunk_count: Count
+    modules: list[LearningModule]
+    learner_level: LearnerLevel
+    prior_knowledge: str = ""
+
+
+class CommitPathRequest(Model):
+    @field_validator("modules", mode="before")
+    @classmethod
+    def normalize_order(cls, value):
+        # The edited array, not stale or missing order numbers, defines the new order.
+        if isinstance(value, list):
+            return [
+                m | {"order": idx} if isinstance(m, dict) else m
+                for idx, m in enumerate(value, 1)
+            ]
+        return value
+
+    draft_id: Identifier
+    title: str | None = None
+    modules: list[LearningModule] = Field(min_length=1)
+    pre_mastered_kp_ids: list[Identifier] = Field(default_factory=list)
+    learner_level: LearnerLevel | None = None
+    prior_knowledge: str | None = None
+
+
 class RemediationReason(StrEnum):
     CONSECUTIVE_FAILURES = "consecutive_failures"
     BRANCH_PREREQ_GAP = "branch_prereq_gap"
@@ -526,6 +587,7 @@ class SelectKpResponse(Model):
 
 
 class KPState(_StateFields):
+    pre_mastered: bool = Field(default=False, exclude=True)
     cognitive: dict = Field(default_factory=dict)
     probe_count: Count = 0
     consecutive_explains: Count = 0
