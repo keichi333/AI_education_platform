@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 4 主线已全部收官（后端 592/592、前端 88/88）；已定稿视觉规范 V3.0（纯净冷白 + 知序前两页蓝本 + Figma V3.0 三栏微可视化与动效）并签发前端精修工单 P4-UI-V3 待派发。`
+- **当前阶段**：`Phase 4 与 UI V3.0 纯净冷白重设计全部验收提交（后端 592/592、前端 96/96 全绿，知序宽屏首页/动态 DAG 路线图双视图 + Figma V3.0 三栏微可视化与动效均完成真实 deepseek-flash 多视口实测；仅余可选防作弊加固 P4-GUARD 暂缓）。`
 - **最后更新**：`2026-12-29`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -79,7 +79,7 @@
 | `M4-03B` | Track B 前端：`QuizCard` 分点量规核对清单与 Track B 全栈验收 | Codex | [M4-03B](docs/tasks/M4-03B-frontend-rubric-checklist-and-track-b-e2e.md) | `[x]` 已验收 |
 | `M4-04A` | Track C 后端：迁移 006、L2 滚动记忆压缩、跨课程长期档案与大纲 Preview/Diff/Commit | Codex | [M4-04A](docs/tasks/M4-04A-backend-l2-memory-profiles-and-outline-preview.md) | `[x]` 已验收 |
 | `M4-04B` | Track C 前端：长期档案入口与重置、入课大纲交互预览修订与 Track C 收官验收 | Codex | [M4-04B](docs/tasks/M4-04B-frontend-profiles-and-outline-preview.md) | `[x]` 已验收 |
-| `P4-UI-V3` | 专项体验（前端）：UI V3.0 纯净冷白重设计（知序宽屏首页/动态 DAG 路线图双视图 + Figma 三栏微可视化右栏 + 6 类克制动效） | Codex | [P4-UI-V3](docs/tasks/P4-UI-V3-clean-white-redesign-and-motion.md) | `[ ]` 待派发 |
+| `P4-UI-V3` | 专项体验（前端）：UI V3.0 纯净冷白重设计（知序宽屏首页/动态 DAG 路线图双视图 + Figma 三栏微可视化右栏 + 6 类克制动效） | Codex | [P4-UI-V3](docs/tasks/P4-UI-V3-clean-white-redesign-and-motion.md) | `[x]` 已验收 |
 
 ---
 
@@ -170,3 +170,4 @@
 - **2026-12-29 (`M4-04A` Track C 后端验收通过)**：独立 Review 全部 23 个新增/修改后端文件并复跑 `uv run ruff check .` 全绿、`uv run pytest` **592/592 通过**（含 `test_track_c_memory_profiles_outline.py` 15 项）。迁移 `006` 无损升级、`PathDraftCache` 防并发重放且不泄露 `raw_text`、`MemoryCompressor` 异步事务外执行+12s 超时+双向隐私正则过滤、`ProfileRepository` 去重沉淀长期档案均一次达标。真实 `deepseek-flash` + `:memory:` 实测计算机网络《HTTP 与会话》：`preview-path` 拆解 3 KP 且无 `raw_text`、`commit-path` 标记 `K1` 已掌握后自动跳过聚焦 `K2`（进度 33.3%）且重放返回 404、`MemoryCompressor` 精准提炼通话类比与误解化解摘要。按先后端后前端纪律，签发前端工单 `M4-04B`。
 - **2026-12-29 (`M4-04B` Track C 前端验收通过 — Phase 4 正式收官)**：独立 Review 全部 9 个新增/修改前端文件（含新增 `OutlinePreview.tsx` 与 `outline-and-profile.test.tsx`）并复跑 `pnpm tsc --noEmit` 0 错、`pnpm vitest run`（14 文件 **88/88 通过**）与 `pnpm build` 成功，核对 `globals.css` 零渐变红线。指挥官启动临时 `:memory:` 后端与真实 `deepseek-flash` + Chrome 完成 Track C 全栈闭环实测：粘贴计算机网络《HTTP 与会话》经 `POST /courses/preview-path` 动态渲染「学习路径预览」、修改课程标题追加「（已定制）」并勾选跳过 KP1（底栏实时汇总「已修改标题 · 已勾选 1 个跳过项」）、点击「确认并开始学习」经 `commit-path` 建课进入工作台——左栏显示定制标题与 `总体掌握 33.3%`、KP1 标为绿色已掌握并同步显示于右栏前置知识、中栏自动跳过 KP1 聚焦 KP2《TCP 三次握手》并完成首轮讲解与 4 步无重叠 SVG 时序图渲染；`1440×900` 与 `1280×800` 双视口零横向溢出、零控制台与网络报错，验收后已关闭临时服务并确认 `3000/18000` 端口无残留监听。至此 **Phase 4 全部主线 Track（Track 0 / Track A / UI V2.0 & SVG / Track B / Track C）正式收官**（后端 592/592、前端 88/88 全绿）。
 - **2026-12-29 (`P4-UI-V3` 视觉规范 V3.0 定稿与工单签发)**：完成 Figma 纯净冷白高保真重设计与对 Codex 输出蓝本 `zhixu-desktop.html`（首页、路线图、大纲三视口）的独立视觉与契约审查；确立「彻底去暖黄、严守零渐变、前两页采用知序宽屏双栏+动态拓扑路线图/大纲双视图、三栏工作台采用 Figma V3.0 去大数字微可视化右栏与 6 类克制动效」方案，升级 [docs/frontend-design-spec.md](docs/frontend-design-spec.md) 至 V3.0 并签发前端工单 `P4-UI-V3`。
+- **2026-12-29 (`P4-UI-V3` 前端 UI V3.0 纯净冷白重设计验收通过)**：独立 Review 全部 17 个新增/修改前端文件（零后端及 API/DTO 契约改动），复跑 `pnpm tsc --noEmit` 0 错、`pnpm vitest run`（15 文件 **96/96 通过**，含 `dagLayout.test.ts` 与全仓零渐变/零暖黄测试 `studio-surfaces.test.ts`）与 `pnpm build` 成功。`dagLayout.ts` 实现 Kahn 最长路径动态拓扑分层与超 3 节点自动分行，`RouteMap.tsx` 实现长边外绕避障贝塞尔连线与 `ResizeObserver` 响应式重算，`OutlinePreview.tsx` 实现无损源图投影与撤销移除（恢复模块/先修边/跳过态）及 FLIP 模块调序，`CourseIngestView.tsx` 落地宽屏双栏导入、确定性书脊继续学习列表与 41 格标尺二次确认重置，`LearnerStatusPanel.tsx` 彻底移除大号 KPI 数字盒升级为能力光谱轨、4px 掌握条、FSRS-5 迷你衰减曲线与通关点阵，全站落地 6 类克制动效与 `prefers-reduced-motion` 降级。真实 `deepseek-flash` + `:memory:` 后端 + Chrome 三视口实测通过：`1280×800` 笔记本首屏按钮 `y=661px` 完整可见且工作台自动折叠右抽屉、`2560×1440` 2K 屏流体根字号平滑放缩至 `~19.41px`、`1440×900` 三栏工作台与动态路线图跳过/撤销联动均零横向溢出、零控制台报错、24/24 网络请求全绿，验收后已关闭临时服务并确认端口清空。
