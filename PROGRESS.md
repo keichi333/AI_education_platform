@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 5 逐模块推进中：前 3 个纯后端模块 M5-01A（FSRS-6 + DAG 先验传递）、M5-02A（本地 BGE 语义向量 + FTS5 混合情景记忆）与 M5-03A（错因驱动选择题干扰项 0ms 诊断闭环）已全部验收提交（后端 689/689 全绿）；已细化架构并签发第 4 个模块后端工单 M5-04A（教学规划：三阶渐进提示阶梯 + 反迎合护栏）待派发。`
+- **当前阶段**：`Phase 5 后端收官三连打包待派发：M5-01A / M5-02A / M5-03A 已全部验收提交（后端 689/689 全绿）；已完成剩余全部 3 张纯后端工单（M5-04A 三阶提示+反迎合、M5-05A 受控原文溯源、M5-06A 费曼可教代理）的架构细化与签发，打包交付后端 Codex 连续执行，完成后统一审核实测再启动前端三连（M5-04B/05B/06B）。`
 - **最后更新**：`2026-12-29`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -88,10 +88,12 @@
 | `M5-01A` | 模块 03 学生建模（纯后端）：FSRS-6（21 参数 $w_{20}$/$w_{19}$）+ DAG 先修先验传递 | Codex | [M5-01A](docs/tasks/M5-01A-backend-fsrs6-and-dag-prior-propagation.md) | `[x]` 已验收 |
 | `M5-02A` | 模块 02 学习记忆（纯后端）：迁移 `007` 本地 Embedding 语义向量（`bge-small-zh-v1.5`）+ SQLite `FTS5` 混合情景召回 | Codex | [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) | `[x]` 已验收 |
 | `M5-03A` | 模块 06 学习评价（纯后端）：错因驱动选择题干扰项（私有 `DistractorDiagnosis` + 0ms 确定性诊断入库回流） | Codex | [M5-03A](docs/tasks/M5-03A-backend-misconception-driven-distractors.md) | `[x]` 已验收 |
-| `M5-04A` | 模块 04 教学规划（后端）：迁移 `009` 三阶渐进提示阶梯（1/3→2/3→3/3 顺序幂等不泄底）+ 反迎合护栏 | Codex | [M5-04A](docs/tasks/M5-04A-backend-progressive-hints-and-anti-sycophancy.md) | `[ ]` 待派发 |
-| `M5-04B` | 模块 04 教学规划（前端）：复用 `QuizCard` 提示按钮展示 `1/3→3/3` 累积提示阶梯（待 `M5-04A` 验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
-| `M5-05A/B` | 模块 01 教材与路径（先后后前）：NotebookLM 式受控原文切片接口与 `[原文]` 溯源浮窗 | Codex | 待签发 | `[ ]` 待规划 |
-| `M5-06A/B` | 模块 05 教学执行（先后后前）：费曼「小迷糊同伴」可教代理挑战模式 | Codex | 待签发 | `[ ]` 待规划 |
+| `M5-04A` | 模块 04 教学规划（后端）：迁移 `009` 三阶渐进提示阶梯（1/3→2/3→3/3 顺序幂等不泄底）+ 反迎合护栏 | Codex | [M5-04A](docs/tasks/M5-04A-backend-progressive-hints-and-anti-sycophancy.md) | `[ ]` 待派发（后端三连 1/3） |
+| `M5-05A` | 模块 01 教材与路径（后端）：零迁移受控原文切片接口 `/courses/{id}/chunks?ids=...` + 防作弊消息级 `source_chunk_ids` | Codex | [M5-05A](docs/tasks/M5-05A-backend-source-chunk-citations.md) | `[ ]` 待派发（后端三连 2/3） |
+| `M5-06A` | 模块 05 教学执行（后端）：零迁移费曼「小迷糊同伴」可教代理 `feynman_persona` 块 + 无损降级 | Codex | [M5-06A](docs/tasks/M5-06A-backend-feynman-teachable-agent.md) | `[ ]` 待派发（后端三连 3/3） |
+| `M5-04B` | 模块 04 教学规划（前端）：复用 `QuizCard` 提示按钮展示 `1/3→3/3` 累积提示阶梯（待后端三连验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
+| `M5-05B` | 模块 01 教材与路径（前端）：知识点与讲解卡极轻 `[原文]` 角标 + 纯冷白溯源浮窗（待后端三连验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
+| `M5-06B` | 模块 05 教学执行（前端）：轻盈纯色 `FeynmanPersonaCard` 同伴挑战卡片与全栈验收（待后端三连验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
 
 ---
 

@@ -167,8 +167,44 @@
 
 ---
 
-## 6. 后续模块接口预留摘要（逐模块细化签发）
+## 6. 模块 01 · 教材与路径增量设计（`M5-05A` → `M5-05B`：NotebookLM 式受控原文切片溯源）
 
-- **`M5-04B`（模块 04 前端）**：复用 `QuizCard` 现有「需要提示」按钮渲染 `1/3 → 2/3 → 3/3` 累积提示阶梯，零新增多余控件（待 `M5-04A` 验收通过后签发）。
-- **`M5-05A/B`（模块 01 教材溯源）**：新增 `GET /api/v1/courses/{course_id}/chunks?ids=...`（只返回受控切片，不暴露全书 `raw_text`）；前端知识点与讲解卡渲染极轻 `[原文]` 角标与冷白浮窗。
-- **`M5-06A/B`（模块 05 费曼可教代理）**：费曼动作生成带典型误解的「小迷糊同伴」请教开场（`feynman_persona` 区块），学生纠错回答进入既有费曼评分与双图对照闭环。
+### 6.1 核心动机与零全书泄露边界（零数据库迁移）
+教材切片 `courses.chunks_json` 与知识点 `kp.source_chunk_ids` 已在既有表结构中持久化，但前端尚无法按需预览讲解或知识点对应的教材原文切片。`M5-05A` 零表结构改动新增受控切片查询接口与消息级溯源标注，实现 NotebookLM 式「点击 `[原文]` 即刻验证教材依据」体验：
+- **受控切片查询接口**：`GET /api/v1/courses/{course_id}/chunks?ids=chunk_01,chunk_02`
+  - **强限流防整书抓取**：`ids` 必填，逗号分隔并去重保序；为空返回 `422`，单次超过 **10** 个唯一 ID 返回 `422`；课程不存在返回 `404`；
+  - **零 `raw_text` 暴露**：返回 DTO `CourseChunksResponse(course_id, chunks: list[CourseChunkPublic], missing_ids: list[str])`，其中 `CourseChunkPublic` 仅包含 `chunk_id`、`page_or_section`、`heading`、`text`（单条安全截断至 2000 字符），绝不暴露 `courses.raw_text` 或任意路径外敏感字段。
+- **消息级防作弊溯源标注（`ChatMessagePublic.source_chunk_ids` + SSE `done`）**：
+  - `ChatMessagePublic` 新增增量可选字段 `source_chunk_ids: list[Identifier] = Field(default_factory=list)`（默认空数组，向后兼容）；
+  - 仅在 **讲解类助手消息** 上投影绑定知识点的 `kp.source_chunk_ids`：
+    - 旁问分支回复（`thread_id != "main"` 且 `role == "assistant"`）；
+    - 主线 `decision.action in (EXPLAIN_CONCEPT, REMEDIATE_PREREQ)` 且 `turn.mode != "redirect"`；
+  - **防作弊留空**：`POP_QUIZ`、`FEYNMAN_RETELL`、`DIAGNOSE_PROBE`、`SOCRATIC_QUESTION`、`ADVANCE_NEXT`、跑题拉回（`redirect`）以及当前存在未完成费曼复述时，相关消息 `source_chunk_ids` 必须为 `[]`，防止在测验或隐去原文回忆阶段直接挂出 `[原文]` 绕过 `/hint` 或 `/peek`；
+  - 在 SSE `done` 事件载荷同步附带 `source_chunk_ids` 字段，使流式回复完成瞬间即可渲染 `[原文]` 角标而无需刷新页面。
+
+---
+
+## 7. 模块 05 · 教学执行增量设计（`M5-06A` → `M5-06B`：费曼「小迷糊同伴」可教代理挑战模式）
+
+### 7.1 动态同伴挑战契约（零硬编码、零数据库迁移）
+传统费曼环节仅发一句「请用自己的话复述……」，演示交互感较弱。`M5-06A` 基于既有 `ContentBlockEnvelope` 体系引入可选块类型 `feynman_persona`，将费曼入口升级为 **Teachable Agent（小迷糊同伴请教模式）**——由 LLM 依据**当前教材切片与学生真实活跃误解**动态构造一位带着典型困惑的初学同伴向学生请教，学生以“小老师”身份帮同伴纠偏并讲清因果链，随后无缝进入既有的 `/peek` 防作弊、费曼语义评审与 `feynman_diff` 双图对照闭环：
+- **新增块载荷 `FeynmanPersonaPayload(Model)`（`backend/app/domain/models.py`）**：
+  - `persona_name: Identifier = Field(max_length=24)`：简洁自然的同伴称呼（如 `"初学同伴·阿明"`）；
+  - `stance: Identifier = Field(max_length=48)`：简短人设情境（如 `"刚读完这一节，但把两步顺序想反了"`）；
+  - `confused_statement: Identifier = Field(max_length=320)`：源自本节教材与活跃误解的真实困惑/错误理解（**绝不硬编码、绝不泄露 `expected_answer`/`rubric`/`_PRIVATE`**）；
+  - `guiding_prompt: Identifier = Field(max_length=160)`：向学生发出的请教邀请（如 `"你能帮我指出这里错在哪，并顺着因果讲一遍吗？"`）。
+- **接入 `ContentBlockEnvelope`**：
+  - `ContentBlockEnvelope.type` 扩展为 `Literal["quiz_card", "step_svg", "interactive_widget", "feynman_diff", "feynman_persona"]`，复用既有 `messages.blocks_json` 持久化与断流重放（`turn_repo._replay` 同步支持 `"feynman_persona"`）；
+- **编排与安全降级（`backend/app/engine/feynman_persona.py` + `orchestrator.py`）**：
+  - 仅在主线发起新费曼挑战（`turn.mode == "teach" and turn.decision.action == A.FEYNMAN_RETELL and not turn.retell_grade`）时，在正文流式完成后发送 `block_start(block_type="feynman_persona")` 并调用 `generate_feynman_persona(...)`；
+  - 若生成成功：落库为 `turn.visual` 并在发送 `content_block` 后同步将同伴的 `confused_statement` 附入该条 `QuizContract.prompt_md`（仅作为服务端评审语境，确保下轮 `evaluator._review` 能精准判断学生是否真正纠正了同伴的困惑并讲清完整因果）；
+  - 若生成失败/超时或离线测试未提供该 JSON：捕获异常记录 warning 并静默降级为纯文本费曼复述，**绝不中断教学主线或破坏既有费曼测试**；
+  - 严守既有红线：同伴挑战绝不绕过 Layer-1、绝不绕过 `/peek` 受助标记、绝不凭学生客套话虚假点亮 `qualitative_verified`。
+
+---
+
+## 8. 后续前端三连联调规划（待 `M5-04A / 05A / 06A` 后端统一验收后签发）
+
+- **`M5-04B`（前端）**：复用 `QuizCard` 现有「需要提示」按钮渲染 `1/3 → 2/3 → 3/3` 累积提示阶梯，零新增冗余按钮。
+- **`M5-05B`（前端）**：在知识点条目与带 `source_chunk_ids` 的讲解消息卡渲染极轻 `[原文]` 角标与纯净冷白溯源浮窗（调用 `GET /api/v1/courses/{course_id}/chunks`）。
+- **`M5-06B`（前端）**：在消息渲染器新增轻盈纯色 `FeynmanPersonaCard` 渲染 `feynman_persona` 区块，与现有隐去原文回忆卡、`/peek` 及双图对照无缝衔接。
