@@ -52,9 +52,31 @@
 
 ---
 
-## 3. 后续模块接口预留摘要（逐模块细化签发）
+## 3. 模块 02 · 学习记忆增量设计（`M5-02A`：SQLite FTS5 情景记忆召回）
 
-- **`M5-02A`（模块 02 记忆）**：迁移 `007_memory_fts5.sql` 建立 `memory_entries` + `memory_entries_fts`（FTS5），写入历史误解、旁问 `BranchTakeaway` 与有效类比，提供 `retrieve_relevant_memories(query, exclude_session_id, limit=3)`。
+### 3.1 数据库迁移 `007_memory_fts5.sql`
+- 新增普通表 `memory_entries`（结构化情景记忆条目，带时序与复发计数）与同步 FTS5 虚表 `memory_entries_fts`（采用 SQLite 3.49 原生 `tokenize='trigram'`，免外部中文分词依赖）：
+  - `memory_entries` 字段：`id TEXT PRIMARY KEY`、`session_id TEXT NOT NULL`、`path_id TEXT NOT NULL`、`course_id TEXT NOT NULL`、`kp_id TEXT NOT NULL`、`kp_name TEXT NOT NULL`、`entry_type TEXT NOT NULL`（`'misconception' | 'analogy' | 'branch_takeaway' | 'breakthrough'`）、`tag TEXT NOT NULL DEFAULT ''`、`content TEXT NOT NULL`、`reoccurred_count INTEGER NOT NULL DEFAULT 1`、`resolved INTEGER NOT NULL DEFAULT 0`、`created_at TEXT NOT NULL`、`updated_at TEXT NOT NULL`。
+  - `memory_entries_fts`：`CREATE VIRTUAL TABLE IF NOT EXISTS memory_entries_fts USING fts5(entry_id UNINDEXED, kp_name, tag, content, tokenize='trigram');`（应用层在同事务内同步增删改，避免触发器在跨版本迁移下的隐性复杂性）。
+- **隐私与防泄露红线**：复用 `memory_compressor._PRIVATE` 守卫，所有写入与召回均拦截含 `expected_answer / rubric / criteria_results / api_key / sk-...` 的内容；调用 `ProfileRepository.reset_profile()` 重置长期学习档案时同步清空 `memory_entries` 与 `memory_entries_fts`，确保隐私可一键彻底清除。
+
+### 3.2 四类写入点（均复用既有短事务，零新增 LLM 调用）
+1. **评测误解记录/复发（`backend/app/engine/evaluator.py`）**：`_apply_grade` 检测到 `MisconceptionItem` 时，若已有同 `entry_type='misconception'` 且同 `tag` 的记录，则递增 `reoccurred_count` 并更新 `updated_at` / `resolved`；否则插入新条目。
+2. **旁问结案回流（`backend/app/storage/branch_repo.py`）**：分支结案写入 `BranchTakeaway` 时，将 `one_line_summary` 记为 `branch_takeaway`，并将 `exposed_misconceptions` 记为 `misconception`。
+3. **L2 滚动压缩沉淀（`backend/app/storage/memory_repo.py` `save_summary`）**：保存新摘要时，去重索引其中的 `effective_analogies`（`analogy`）、`key_breakthroughs`（`breakthrough`）与 `resolved_misconceptions`（标记或写入已化解）。
+4. **重置清空（`backend/app/storage/profile_repo.py` `reset_profile`）**：同步清空 `memory_entries` 与 `memory_entries_fts`。
+
+### 3.3 精准情景召回与 Prompt 注入
+- 在 `MemoryRepository` 实现 `retrieve_episodic_memories(conn, query_text, *, session_id, kp_id, limit=3)`：
+  - 安全提取中英文关键词（过滤符号、对 FTS5 特殊字符做严格引号转义，绝不因 `C++`/`OR`/`"`/`*` 抛出 `OperationalError`）；
+  - 优先用 FTS5 `trigram` + `bm25()` 匹配 3 字以上词组；若不足 `limit` 条，对 2 字关键词做参数化 `LIKE` 温和回退；
+  - 排序权重兼顾相关性、`reoccurred_count`（顽固复发误解优先）与跨会话/跨知识点复用价值，至多返回 3 条精炼条目（每条 `content` 截断至 `<= 160` 字）。
+- 在 `MemoryService.build_turn_context(..., thread_id="main")` 仅当召回结果非空时注入 `executor_context["episodic_memories"]` 与 `planner_summary["episodic_memories"]`，并在 `prompts.py` 增加 1 句克制提示：教学时可自然关联学生过往买账的类比或提前防范复发误区，但严禁把历史记忆当作当前知识点已掌握的证据。
+
+---
+
+## 4. 后续模块接口预留摘要（逐模块细化签发）
+
 - **`M5-03A`（模块 06 评价）**：`QuizContract` 新增私有字段 `distractor_misconceptions: dict[str, str]`（`to_public()` 严格剥离），Tier-1 选择题判错时直接命中选项对应错因写入 `MisconceptionItem` 并回流至下轮 `quiz_targeting`。
 - **`M5-04A/B`（模块 04 规划）**：`QuizContract` 新增 `hints_given: list[str]` 与 `max_hints: int = 3`，`/hint` 按 1→2→3 阶递增生成不泄底提示；规划/执行提示词加入反迎合条款。
 - **`M5-05A/B`（模块 01 教材溯源）**：新增 `GET /api/v1/courses/{course_id}/chunks?ids=...`（只返回受控切片，不暴露全书 `raw_text`）；前端知识点与讲解卡渲染极轻 `[原文]` 角标与冷白浮窗。
