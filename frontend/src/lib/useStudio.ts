@@ -177,7 +177,10 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
 
   useEffect(() => {
     // Defer the first write past React Strict Mode's mount/cleanup probe.
-    const timer = setTimeout(() => { if (initial) void send({ intent: "start" }); else void sync(); }, 0);
+    const timer = setTimeout(() => {
+      if (!initial) void sync();
+      else if (!initial.course_completed) void send({ intent: "start" });
+    }, 0);
     return () => {
       clearTimeout(timer);
       owner.current?.abort();

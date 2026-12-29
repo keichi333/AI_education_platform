@@ -481,6 +481,40 @@ export interface Sample {
   recommended_goal: string;
 }
 
+export interface LongTermProfilePublic {
+  profile_id: string;
+  declared_level: LearnerLevel;
+  effective_level: LearnerLevel;
+  ability_theta: number;
+  prior_knowledge: string;
+  courses_completed_count: number;
+  total_independent_evals: number;
+  dominant_error_type: ErrorType | null;
+  error_distribution: Record<string, number>;
+  updated_at: string | null;
+}
+
+export interface PreviewPathPublic {
+  draft_id: string;
+  title: string;
+  learning_goal: string;
+  source_filename: string;
+  source_format: CoursePublic["source_format"];
+  chunk_count: number;
+  modules: LearningModule[];
+  learner_level: LearnerLevel;
+  prior_knowledge: string;
+}
+
+export interface CommitPathRequest {
+  draft_id: string;
+  title?: string | null;
+  modules: LearningModule[];
+  pre_mastered_kp_ids?: string[];
+  learner_level?: LearnerLevel | null;
+  prior_knowledge?: string | null;
+}
+
 export type IngestRequest = {
   learning_goal: string;
   title?: string;

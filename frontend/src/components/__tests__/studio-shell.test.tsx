@@ -11,18 +11,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it("shows a failed health check and retries on demand", async () => {
-  const fetchMock = vi.fn()
+  const health = vi.fn()
     .mockRejectedValueOnce(new TypeError("offline"))
-    .mockResolvedValueOnce(Response.json([]))
-    .mockResolvedValueOnce(Response.json([]))
     .mockResolvedValueOnce(Response.json({ status: "ok", model: "test", db_version: 1, llm_configured: false }));
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith("/health")) return health();
+    if (url.endsWith("/learner-profile")) return new Response(null, { status: 404 });
+    return Response.json([]);
+  });
   vi.stubGlobal("fetch", fetchMock);
   render(<Page />);
   await screen.findByText("后端未连接");
   fireEvent.click(screen.getByRole("button", { name: "重新连接后端" }));
   await screen.findByText("后端已连接");
-  expect(fetchMock).toHaveBeenCalledTimes(4);
-  expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/health$/);
+  expect(health).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/api/v1/health"))).toHaveLength(2);
 });
 
 it.each(["学习路径", "学习状态"])("opens and closes the %s dialog", (name) => {

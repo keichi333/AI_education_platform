@@ -1,6 +1,7 @@
 import type {
   BranchPublic, CreateBranchRequest, ResolveBranchResponse, SessionAnalyticsPublic,
   CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
+  CommitPathRequest, LongTermProfilePublic, PreviewPathPublic,
   QuizHint, QuizResult, QuizSubmission, ReviewQueueResponse, ReviewStrategyId, Sample, SelectKpRequest,
   PushRemediationRequest, SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
 } from "../types/tutor";
@@ -46,7 +47,16 @@ function post(body: unknown): RequestInit {
 export const getHealth = (signal?: AbortSignal) => request<Health>("/health", { signal });
 export const getSamples = () => request<Sample[]>("/samples");
 export const listCourses = () => request<CourseSummary[]>("/courses");
-export const ingestCourse = (payload: IngestRequest | FormData) =>
+export const getLearnerProfile = () => request<LongTermProfilePublic>("/learner-profile");
+export const resetLearnerProfile = () =>
+  request<LongTermProfilePublic>("/learner-profile/reset", { method: "POST" });
+
+export type IngestInput = IngestRequest | FormData;
+export const previewCoursePath = (payload: IngestInput) =>
+  request<PreviewPathPublic>("/courses/preview-path", post(payload));
+export const commitCoursePath = (body: CommitPathRequest) =>
+  request<IngestResponse>("/courses/commit-path", post(body));
+export const ingestCourse = (payload: IngestInput) =>
   request<IngestResponse>("/courses/ingest", post(payload));
 
 export const getPath = (pathId: string) =>

@@ -252,7 +252,7 @@ it("opens a single narrow-screen drawer during retell and keeps a draft on expan
   drawer.showModal = () => { drawer.open = true; };
   drawer.close = () => { drawer.open = false; };
   select(text);
-  fireEvent.click(screen.getByText("发起旁问"));
+  fireEvent.click(await screen.findByText("发起旁问"));
   await waitFor(() => expect(drawer.open).toBe(true));
   fireEvent.change(screen.getByLabelText("旁问内容"), { target: { value: "草稿" } });
   fireEvent.click(screen.getByText("展开全页"));
@@ -266,7 +266,7 @@ it("opens a single narrow-screen drawer during retell and keeps a draft on expan
 it("recovers only the affected thread after a truncated stream", async () => {
   const { container } = render(<Page/>);
   select(await screen.findByText("前甲后"));
-  fireEvent.click(screen.getByText("发起旁问"));
+  fireEvent.click(await screen.findByText("发起旁问"));
   const input = await screen.findByLabelText("旁问内容");
   vi.mocked(fetch).mockResolvedValueOnce(new Response("", { headers: { "Content-Type": "text/event-stream" } }));
   fireEvent.change(input, { target: { value: "待重试" } });
