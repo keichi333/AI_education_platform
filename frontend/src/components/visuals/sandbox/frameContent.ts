@@ -13,12 +13,12 @@ export const RESIZE = "tutor:resize";
 export const FAILURE = "tutor:error";
 const theme = `
 :root {
-  --bg-canvas:#FAF9F6; --bg-surface:#FFFFFF; --bg-subtle:#F3F1EC;
-  --accent-primary:#1E3A5F; --accent-soft:#EBF1F8;
-  --ink-primary:#18181B; --ink-secondary:#52525B; --ink-muted:#8E8E93;
-  --status-mastered:#1F7A5A; --status-covered:#B7791F; --status-gap:#C2410C;
-  --border-hairline:rgba(24,24,27,.08); --border-strong:rgba(24,24,27,.16);
-  font:14px/1.65 Inter,"Noto Sans SC","Microsoft YaHei",sans-serif;
+  --bg-canvas:#F7F9FC; --bg-surface:#FFFFFF; --bg-subtle:#EAEEF4;
+  --accent-primary:#255FDF; --accent-soft:#EDF4FF;
+  --ink-primary:#141B29; --ink-secondary:#566275; --ink-muted:#647287;
+  --status-mastered:#059669; --status-covered:#D97706; --status-gap:#DC2626;
+  --border-hairline:#E3E7EE; --border-strong:#CBD5E1;
+  font:clamp(15px, calc(12.5px + 0.54vw), 20px)/1.65 Inter,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
   color:var(--ink-primary); background:var(--bg-canvas); font-variant-numeric:tabular-nums;
 }
 * { box-sizing:border-box }
@@ -34,7 +34,8 @@ input[type=range] { width:100%; cursor:pointer; padding:0; min-height:26px; back
 button { cursor:pointer }
 button:hover { background:var(--accent-soft) }
 :focus-visible { outline:2px solid var(--accent-primary); outline-offset:2px }
-output { color:var(--accent-primary); font-family:ui-monospace,monospace }
+output { color:var(--accent-primary); font-variant-numeric:tabular-nums }
+@media (prefers-reduced-motion:reduce) { *,*::after,*::before { transition:none!important; animation:none!important } }
 .katex-display { overflow:auto; padding:4px 0 }
 `;
 

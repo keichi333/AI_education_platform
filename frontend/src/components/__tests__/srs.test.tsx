@@ -98,6 +98,7 @@ it("shows retention separately and reschedules future and due nodes with one set
   }));
   const { container } = render(<Page/>);
   await screen.findByText("到期复习（1）");
+  expect(Number(document.querySelector(".retention-curve circle")?.getAttribute("cy"))).toBeCloseTo(4 + 24 * .136);
   expect(screen.getByText("记忆保持率").nextElementSibling?.textContent).toBe("86%");
   expect(screen.getByText("已复习次数").nextElementSibling?.textContent).toBe("3 次");
   expect(container.querySelector("time")?.dateTime).toBe(future);

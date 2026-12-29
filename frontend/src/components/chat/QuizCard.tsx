@@ -27,9 +27,9 @@ function RubricChecklist({ results }: { results: CriterionResult[] }) {
       <h4>得分要点</h4>
       <span>已达标 {met} / {results.length}</span>
     </div>
-    <ul>{results.map(item => {
+    <ul>{results.map((item, index) => {
       const { icon: Icon, label } = criterionStates[item.status];
-      return <li key={item.id} data-status={item.status}>
+      return <li key={item.id} style={{ animationDelay: index * 45 + "ms" }} data-status={item.status}>
         <span className="rubric-status"><Icon aria-hidden="true"/>{label}</span>
         <div className="rubric-detail">
           <InlineMath>{item.description}</InlineMath>

@@ -71,7 +71,7 @@ it("preserves the inline SVG, step ranges, annotations and selected step across 
 it("installs CSP, import map, academic theme, measurement, error and RPC bridges before widget code", () => {
   const frame = buildFrameContent(widget);
   for (const token of ["default-src 'none'", "img-src data: blob:", "font-src data:", "https://esm.sh",
-    'type="importmap"', '"katex"', "#FAF9F6", "#1E3A5F", "ResizeObserver", "window.onerror",
+    'type="importmap"', '"katex"', "#F7F9FC", "#255FDF", "ResizeObserver", "window.onerror",
     "unhandledrejection", "window.renderFormula", "window.tutorBridge", "reportInteraction", "setSnapshot"]) {
     expect(frame).toContain(token);
   }

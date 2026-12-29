@@ -49,3 +49,7 @@ export function remediationTargets(data: Studio) {
   }
   return targets;
 }
+
+export function thetaPosition(theta: number) {
+  return Math.min(100, Math.max(0, (theta + 2.5) * 20));
+}

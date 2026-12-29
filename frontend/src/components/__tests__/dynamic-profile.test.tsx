@@ -39,7 +39,25 @@ it("handles older sessions and zero-valued public fields without inventing diagn
   data.kp_states[0] = { ...data.kp_states[0], bkt_p_mastery: 0 };
   rerender(panel(data));
   expect(screen.getByText("基础入门 → 有一定基础")).toBeTruthy();
+  expect(document.querySelector<HTMLElement>(".spectrum i")?.style.left).toBe("50%");
+  expect(document.querySelectorAll(".conditions i[data-lit=false]")).toHaveLength(2);
+  expect(document.querySelector(".status-panel .meter i")).toBeTruthy();
   expect(screen.getByText("+0.00")).toBeTruthy();
   expect(screen.getByText("BKT 估计").nextElementSibling?.textContent).toBe("0%");
   expect(screen.queryByText("脚手架依赖度")).toBeNull();
+});
+
+it("clamps the ability pointer and lights evidence independently", () => {
+  const data = fixture();
+  data.session.ability_theta = -3;
+  data.kp_states[0] = { ...data.kp_states[0], independent_application_successes: 1 };
+  const { rerender, container } = render(panel(data));
+  const pointer = container.querySelector<HTMLElement>(".spectrum i")!;
+  expect(pointer.style.left).toBe("0%");
+  expect(container.querySelectorAll(".conditions i[data-lit=true]")).toHaveLength(1);
+  data.session.ability_theta = 3;
+  data.kp_states[0].qualitative_verified = true;
+  rerender(panel(data));
+  expect(pointer.style.left).toBe("100%");
+  expect(container.querySelectorAll(".conditions i[data-lit=true]")).toHaveLength(2);
 });

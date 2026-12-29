@@ -1,7 +1,7 @@
 import { InlineMath } from "../common/MarkdownMath";
 import type { Controller, Studio } from "../../lib/useStudio";
 import type { ReviewStrategyPreset } from "../../types/tutor";
-import { context, actions, stages, difficulty, errorLabels, signedTheta, percent } from "../common/learning";
+import { context, actions, stages, difficulty, errorLabels, signedTheta, percent, thetaPosition } from "../common/learning";
 import { levels } from "../ingest/CourseIngestView";
 import { NodeMark } from "../mastery-path/MasteryPathSidebar";
 
@@ -14,6 +14,17 @@ const fallbackStrategies: Pick<ReviewStrategyPreset, "id" | "name">[] = [
   { id: "science_reasoning", name: "理科推理" }, { id: "memory_intensive", name: "记忆强化" },
 ];
 const targets = [0.85, 0.90, 0.95];
+
+// Normalized retention, not a prediction of elapsed review time.
+// On this quadratic Bézier y = 4 + 24(1 - (1-t)²).
+function RetentionCurve({ rate }: { rate: number }) {
+  const r = Math.max(0, Math.min(rate, 1));
+  const t = 1 - Math.sqrt(r);
+  return <svg className="retention-curve" viewBox="0 0 100 32" aria-hidden="true">
+    <path d="M4 4 Q24 28 96 28" fill="none" stroke="currentColor" strokeWidth="2"/>
+    <circle cx={4 + 40*t + 52*t*t} cy={4 + 24*(1-r)} r="4" fill="currentColor"/>
+  </svg>;
+}
 
 export default function LearnerStatusPanel({ data, select, busy, children, reviewQueue, reviewError,
   savingReview, setReviewTarget, setReviewStrategy }: Props) {
@@ -30,43 +41,52 @@ export default function LearnerStatusPanel({ data, select, busy, children, revie
   const decisions = data.messages.flatMap(m => m.decision ? [m.decision] : []).slice(-4).reverse();
   const gaps = state?.active_misconceptions.filter(item => !item.resolved) ?? [];
   return <div className="status-panel">
-    <p className="profile-level">{levels[declared]}{effective !== declared && " → " + levels[effective]}</p>
-    {theta != null && <dl className="profile-details">
-      <dt>能力估计 θ</dt><dd>{signedTheta(theta)}</dd>
-      {diagnostics && <>
-        <dt>脚手架依赖度</dt><dd>{percent(diagnostics.scaffold_dependency)}</dd>
+    <div className="spread">
+      <p className="profile-level">{levels[declared]}{effective !== declared && " → " + levels[effective]}</p>
+      {theta != null && <dl className="theta"><dt className="sr-only">能力估计 θ</dt><dd className="font-mono">{signedTheta(theta)}</dd></dl>}
+    </div>
+    {theta != null && <>
+      <div className="spectrum" aria-hidden="true">
+        <span>基础</span><span>进阶</span><span>精通</span>
+        <i style={{ left: thetaPosition(theta) + "%" }}/>
+      </div>
+      {diagnostics && <dl className="profile-details">
+        <dt>脚手架依赖度</dt><dd className="font-mono">{percent(diagnostics.scaffold_dependency)}</dd>
         {diagnostics.dominant_error_type && <>
           <dt>主要错因</dt><dd>{errorLabels[diagnostics.dominant_error_type]}</dd>
         </>}
         {diagnostics.metacognitive_calibration != null && <>
-          <dt>元认知校准度</dt><dd>{percent(diagnostics.metacognitive_calibration)}</dd>
+          <dt>元认知校准度</dt><dd className="font-mono">{percent(diagnostics.metacognitive_calibration)}</dd>
         </>}
-      </>}
-    </dl>}
+      </dl>}
+    </>}
     {point && state && <>
       <section>
-        <h3>{point.name}</h3>
+        <h3><InlineMath>{point.name}</InlineMath></h3>
         <dl>
-          <dt>学习阶段</dt><dd>{stages[state.learning_stage]}</dd>
+          <dt>学习阶段</dt><dd><span className="stage">{stages[state.learning_stage]}</span></dd>
           <dt>量化掌握度</dt><dd className="font-mono">{Number((state.mastery_score * 100).toFixed(2))}%</dd>
           {state.bkt_p_mastery != null && <>
             <dt>BKT 估计</dt><dd className="font-mono">{percent(state.bkt_p_mastery)}</dd>
           </>}
-          <dt>质性检验</dt><dd>{state.qualitative_verified ? "已通过" : "待验证"}</dd>
-          <dt>独立应用成功</dt><dd>{state.independent_application_successes} 次</dd>
         </dl>
-        <p><InlineMath>{point.mastery_criteria}</InlineMath></p>
+        <div className="meter"><i style={{ width: state.mastery_score * 100 + "%" }}/></div>
+        <dl className="conditions">
+          <dt><i data-lit={state.qualitative_verified}/>质性检验</dt><dd>{state.qualitative_verified ? "已通过" : "待验证"}</dd>
+          <dt><i data-lit={state.independent_application_successes > 0}/>独立应用成功</dt><dd>{state.independent_application_successes} 次</dd>
+        </dl>
+        {point.mastery_criteria && <p className="criteria"><InlineMath>{point.mastery_criteria}</InlineMath></p>}
       </section>
     </>}
     {target != null && <section className="review-settings">
       {retention && <dl>
-        <dt>记忆保持率</dt><dd className="font-mono">{Math.round(retention.retrievability * 100)}%</dd>
+        <dt>记忆保持率</dt><dd className="font-mono retention"><RetentionCurve rate={retention.retrievability}/>{Math.round(retention.retrievability * 100)}%</dd>
         <dt>下次复习</dt><dd>{retention.is_due ? "现已到期" : retention.next_review_at
           ? <time dateTime={retention.next_review_at}>{reviewDate.format(new Date(retention.next_review_at))}</time>
           : "尚未安排"}</dd>
         <dt>已复习次数</dt><dd>{retention.review_count} 次</dd>
       </dl>}
-      <h3>复习策略</h3>
+      <div className="spread"><h3>复习策略</h3><small className="font-mono">FSRS-5</small></div>
       <div className="segments review-strategies" role="group" aria-label="复习策略" aria-busy={savingReview}>
         {strategies.map(({ id, name }) => <button key={id} aria-pressed={activeStrategy === id}
           disabled={savingReview || activeStrategy === id} onClick={() => setReviewStrategy(id)}>

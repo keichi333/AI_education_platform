@@ -46,6 +46,11 @@ beforeEach(() => {
   commit.mockReset().mockImplementation(async () => Response.json(course));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
+    if (path === "/api/v1/courses") return Response.json([
+      { status:"ready", title:"历史课程甲", course_id:"c", path_id:"p", path_progress_pct:35 },
+      { status:"ready", title:"缺少路径", course_id:"d", path_id:null },
+      { status:"failed", title:"失败课程", course_id:"e", path_id:"f" },
+    ]);
     if (path === "/api/v1/learner-profile" && !init.method) return profile();
     if (init.method === "POST") {
       if (path === "/api/v1/learner-profile/reset") return reset();
@@ -54,7 +59,7 @@ beforeEach(() => {
       if (path === "/api/v1/courses/commit-path") return commit(JSON.parse(String(init.body)));
     }
     if (path.endsWith("/health")) return Response.json({ status: "ok" });
-    if (path.endsWith("/messages")) return Response.json(course);
+    if (path === "/api/v1/paths/p" || path.endsWith("/messages")) return Response.json(course);
     return Response.json([]);
   });
 });
@@ -80,12 +85,18 @@ it("prefills history, retains it on failure and locks reset until the defaults r
   for (const text of ["有一定基础", "+0.42", "8 次", "2 门", "场景应用偏差"]) expect(card.getByText(text)).toBeTruthy();
   expect(screen.getByDisplayValue("已学基础")).toBeTruthy();
   expect(screen.getByRole("button", { name: "有一定基础", pressed: true })).toBeTruthy();
+  expect(document.querySelectorAll(".ticks i")).toHaveLength(41);
   click("重置档案");
+  click("取消");
+  expect(reset).not.toHaveBeenCalled();
+  click("重置档案");
+  click("确认重置");
   await screen.findByText(/重置档案失败/);
   let release!: () => void;
   reset.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(Response.json(empty)); }));
   click("重置档案");
-  click("重置档案");
+  click("确认重置");
+  click("确认重置");
   expect(reset).toHaveBeenCalledTimes(2);
   await act(async () => release());
   expect(screen.queryByText("长期学习档案")).toBeNull();
@@ -108,6 +119,7 @@ it("commits reordered modules, cleaned dependencies and remaining skips, then op
   await openDraft();
   expect(preview).toHaveBeenCalledWith({ raw_text: "教材内容", learning_goal: "目标", learner_level: "beginner", prior_knowledge: "" });
   change("课程标题", "修订课程");
+  click("大纲");
   const first = within(screen.getByRole("region", { name: "第一模块" }));
   fireEvent.click(first.getByText("下移"));
   expect(screen.getAllByRole("region")[0].getAttribute("aria-label")).toBe("第二模块");
@@ -140,6 +152,7 @@ it("drops empty modules, protects the final point and avoids a start turn for a 
   done.session.interaction_state = "completed";
   commit.mockResolvedValueOnce(Response.json(done));
   await openDraft();
+  click("大纲");
   fireEvent.click(screen.getAllByText("移除")[0]);
   fireEvent.click(screen.getAllByText("移除")[0]);
   expect(screen.queryByRole("region", { name: "第一模块" })).toBeNull();
@@ -218,4 +231,58 @@ it("regenerates a changed goal with the original file, retaining inherited abili
   expect(form.get("prior_knowledge")).toBe("已学基础");
   expect(form.has("learner_level")).toBe(false);
   expect(commit).not.toHaveBeenCalled();
+});
+
+it("lists only resumable courses with a spine and restores the selected path", async () => {
+  render(<Page/>);
+  const library = await screen.findByRole("region", { name: "继续学习" });
+  expect(within(library).getAllByRole("button")).toHaveLength(1);
+  expect(library.querySelector("svg.book")).toBeTruthy();
+  expect(within(library).getByText("35%")).toBeTruthy();
+  fireEvent.click(within(library).getByText("历史课程甲"));
+  await screen.findByText("切换课程");
+  expect(location.search).toBe("?path=p");
+});
+
+it("shares graph edits, focus and skips with the outline and restores removed edges", async () => {
+  await openDraft();
+  const focus = () => document.querySelector(".focus strong")?.textContent;
+  expect(focus()).toBe("节点a");
+  click("节点a");
+  change("知识点名称", "修订");
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(focus()).toBe("节点b");
+  expect(screen.getByText("33%")).toBeTruthy();
+  click("移除");
+  click("节点c");
+  expect(screen.getByText("先修 · 节点b")).toBeTruthy();
+  change("知识点名称", "保留");
+  click("撤销");
+  expect(screen.getByDisplayValue("修订")).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  click("大纲");
+  expect(screen.getByText("先修 · 修订、节点b")).toBeTruthy();
+  expect(screen.getByDisplayValue("保留")).toBeTruthy();
+  click("路线图");
+  expect(document.querySelectorAll(".network > svg > path")).toHaveLength(2);
+  expect(focus()).toBe("节点b");
+});
+
+it("restores a whole module, its skip state and math references without reverting later edits", async () => {
+  await openDraft();
+  click("节点c");
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("移除");
+  expect(screen.queryByRole("button", { name: /第二模块/ })).toBeNull();
+  change("知识点名称", "函数 \\(f(x)\\)");
+  fireEvent.click(screen.getByText("撤销"));
+  expect(document.querySelector(".topic small .katex")).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  fireEvent.click(screen.getByText("大纲"));
+  const region = within(screen.getByRole("region", { name: "第二模块" }));
+  const collapse = region.getByRole("button", { expanded: true });
+  fireEvent.click(collapse);
+  expect(region.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(within(screen.getByRole("navigation", { name: "模块导航" })).getByText(/第二模块/));
+  expect(region.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
 });
