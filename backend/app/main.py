@@ -11,6 +11,7 @@ from app.api import branches, courses, paths, profiles, quizzes, sessions
 from app.api.quizzes import ServiceUnavailableError
 from app.config import BACKEND, Settings
 from app.engine.branch_summarizer import BranchSummarizer
+from app.engine.embeddings import EmbeddingClient
 from app.engine.evaluator import Evaluator
 from app.engine.llm_client import LLMClient, OpenAICompatLLMClient
 from app.engine.orchestrator import TeachingOrchestrator
@@ -131,13 +132,17 @@ def create_app(
             db = app.state.course_repo.db
             app.state.profile_repo = ProfileRepository(db)
             app.state.path_drafts = courses.PathDraftCache()
-            app.state.branch_repo = BranchRepository(db)
+            embedder = EmbeddingClient.from_settings(config)
+            stack.push_async_callback(embedder.close)
+            app.state.branch_repo = BranchRepository(db, embedder)
             app.state.branch_summarizer = BranchSummarizer(app.state.llm_client)
             app.state.memory_service = MemoryService(
-                MemoryRepository(db), app.state.branch_repo
+                MemoryRepository(db, embedder), app.state.branch_repo
             )
             app.state.quiz_repo = QuizRepository(db)
-            app.state.evaluator = Evaluator(app.state.quiz_repo, app.state.llm_client)
+            app.state.evaluator = Evaluator(
+                app.state.quiz_repo, app.state.llm_client, embedder=embedder
+            )
             planner_client = None
             if llm_client is None and config.llm_api_key and config.llm_planner_model:
                 planner_client = OpenAICompatLLMClient(

@@ -18,6 +18,7 @@ _MIGRATIONS = (
     "004_phase4_dynamic_modeling.sql",
     "005_phase4_rubric_criteria.sql",
     "006_phase4_memory_and_profiles.sql",
+    "007_memory_fts5.sql",
 )
 
 

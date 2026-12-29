@@ -1,6 +1,9 @@
 """Append-only learning evidence and scoped reads for teaching context."""
 
 import json
+import re
+import sqlite3
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -14,7 +17,14 @@ from app.domain.models import (
     Model,
     Verdict,
 )
-from app.engine.memory_compressor import read_summary
+from app.engine.embeddings import (
+    EmbeddingClient,
+    cosine_similarity,
+    embed_entries,
+    pack_vector,
+    unpack_vector,
+)
+from app.engine.memory_compressor import _PRIVATE, read_summary
 from app.storage.course_repo import load_path
 from app.storage.database import Database, fetch_one
 
@@ -108,8 +118,286 @@ async def recent_takeaways(conn, session_id, kp_id=None, limit=3):
     return [row["summary"] for row in rows]
 
 
+def _compact(text: str) -> str:
+    return " ".join(text.split())[:240]
+
+
+async def upsert_memory_entry(
+    conn: Connection,
+    *,
+    session_id: str,
+    path_id: str,
+    course_id: str,
+    kp_id: str,
+    kp_name: str,
+    entry_type: str,
+    content: str,
+    tag: str = "",
+    resolved: bool = False,
+    embedding: Sequence[float] | None = None,
+    now: str | None = None,
+) -> str | None:
+    """Write both copies using the caller's transaction. Filter before truncation."""
+    if any(_PRIVATE.search(value) for value in (content, tag, kp_name, entry_type)):
+        return None
+    content, tag, kp_name = map(_compact, (content, tag, kp_name))
+    if not content:
+        return None
+    stamp = now or datetime.now(UTC).isoformat()
+    dim = len(embedding) if embedding is not None else 0
+    blob = pack_vector(embedding) if dim else None
+    tagged = entry_type == "misconception" and bool(tag)
+    if tagged:
+        existing = await fetch_one(
+            conn,
+            "SELECT id FROM memory_entries WHERE entry_type=? AND tag=?",
+            entry_type,
+            tag,
+        )
+    else:
+        existing = await fetch_one(
+            conn,
+            "SELECT id FROM memory_entries WHERE entry_type=? AND content=?",
+            entry_type,
+            content,
+        )
+    if existing:
+        key = existing["id"]
+        if not tagged:
+            await conn.execute(
+                """UPDATE memory_entries SET updated_at=?, embedding_blob=coalesce(?,embedding_blob),
+                   embedding_dim=CASE WHEN ?>0 THEN ? ELSE embedding_dim END WHERE id=?""",
+                (stamp, blob, dim, dim, key),
+            )
+            return key
+        await conn.execute(
+            """UPDATE memory_entries SET content=?,kp_name=?,resolved=?,updated_at=?,
+            embedding_blob=?,embedding_dim=?,reoccurred_count=reoccurred_count+? WHERE id=?""",
+            (content, kp_name, resolved, stamp, blob, dim, not resolved, key),
+        )
+        await conn.execute("DELETE FROM memory_entries_fts WHERE entry_id=?", (key,))
+    else:
+        key = str(uuid4())
+        await conn.execute(
+            """INSERT INTO memory_entries(id, session_id, path_id, course_id, kp_id, kp_name,
+            entry_type, tag, content, resolved, created_at, updated_at, embedding_blob, embedding_dim)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                key,
+                session_id,
+                path_id,
+                course_id,
+                kp_id,
+                kp_name,
+                entry_type,
+                tag,
+                content,
+                resolved,
+                stamp,
+                stamp,
+                blob,
+                dim,
+            ),
+        )
+    await conn.execute(
+        "INSERT INTO memory_entries_fts(entry_id,kp_name,tag,content) VALUES(?,?,?,?)",
+        (key, kp_name, tag, content),
+    )
+    return key
+
+
+async def clear_episodic_memories(conn: Connection) -> None:
+    await conn.execute("DELETE FROM memory_entries_fts")
+    await conn.execute("DELETE FROM memory_entries")
+
+
+_TERMS = re.compile(r"[\u3400-\u9fff]+|[a-zA-Z0-9]+")
+_MAX_PHRASES = 24
+
+
+def _trigrams(word: str):
+    for i in range(len(word) - 2):
+        yield word[i : i + 3]
+
+
+_STOP_TRIGRAMS = {
+    gram
+    for phrase in [
+        "请问为什么会这样",
+        "是什么",
+        "能不能",
+        "会不会",
+        "怎么样",
+        "有没有",
+        "可以吗",
+        "的时候",
+        "里面的",
+        "这句话",
+        "怎么会",
+        "为什么这里",
+        "什么是",
+        "什么意思",
+    ]
+    for gram in _trigrams(phrase)
+}
+
+
+def _search_terms(query_text: str) -> tuple[list[str], list[str]]:
+    # Keep first occurrences: the knowledge point name precedes dialogue and summary.
+    phrases = {}
+    short = {}
+    for word in _TERMS.findall(query_text[:2048].lower()):
+        if len(word) == 2:
+            if len(short) < 8:
+                short[word] = None
+        elif len(phrases) < _MAX_PHRASES and len(word) >= 3:
+            if word.isascii():
+                if len(word) <= 240:
+                    phrases[word] = None
+                continue
+            for gram in _trigrams(word):
+                if gram not in _STOP_TRIGRAMS:
+                    phrases[gram] = None
+                if len(phrases) == _MAX_PHRASES:
+                    break
+    # The allowlist excludes quotes and wildcards. Quote even operators such as NOT.
+    return [f'"{term}"' for term in phrases], list(short)
+
+
+# Both passes exclude local branch summaries already in recent_branch_takeaways.
+_RANK = """
+    AND NOT (e.entry_type='branch_takeaway' AND e.session_id=? AND e.kp_id=?)
+    ORDER BY relevance * (1 + 0.25 * min(e.reoccurred_count-1, 4)
+        + 0.2 * (e.session_id!=?) + 0.1 * (e.kp_id!=?)) DESC,
+        e.updated_at DESC, e.rowid DESC LIMIT 24"""
+
+
+def _private_entry(row) -> bool:
+    return any(
+        _PRIVATE.search(row[field])
+        for field in ("entry_type", "kp_name", "tag", "content")
+    )
+
+
+def _memory_context(row, session_id: str) -> dict:
+    return {
+        "entry_type": row["entry_type"],
+        "kp_name": row["kp_name"],
+        "tag": row["tag"],
+        "content": row["content"][:160],
+        "reoccurred_count": row["reoccurred_count"],
+        "resolved": bool(row["resolved"]),
+        "cross_course": row["session_id"] != session_id,
+    }
+
+
+async def _semantic_hits(conn, vector, session_id, kp_id, min_similarity, phrases):
+    # Only score recent, compatible rows. A literal hit boosts but cannot bypass the threshold.
+    rows = await conn.execute_fetchall(
+        """SELECT * FROM memory_entries
+        WHERE embedding_dim=? AND typeof(embedding_blob)='blob' AND length(embedding_blob)=?
+        AND NOT (entry_type='branch_takeaway' AND session_id=? AND kp_id=?)
+        ORDER BY updated_at DESC, rowid DESC LIMIT 500""",
+        (len(vector), len(vector) * 4, session_id, kp_id),
+    )
+    if not rows:
+        return []
+    matches = set()
+    if phrases:
+        try:
+            matches = {
+                r[0]
+                for r in await conn.execute_fetchall(
+                    """SELECT entry_id FROM memory_entries_fts WHERE memory_entries_fts MATCH ?
+                       AND entry_id IN (SELECT value FROM json_each(?))""",
+                    (" OR ".join(phrases), json.dumps([r["id"] for r in rows])),
+                )
+            }
+        except sqlite3.Error:
+            pass  # Semantic recall is still usable without the lexical index.
+    ranked = []
+    for row in rows:
+        if _private_entry(row):
+            continue
+        sim = cosine_similarity(vector, unpack_vector(row["embedding_blob"]))
+        if sim < min_similarity:
+            continue
+        bonus = 0.10 if row["id"] in matches else 0.0
+        weight = (
+            1
+            + 0.15 * min(row["reoccurred_count"] - 1, 4)
+            + 0.10 * (row["session_id"] != session_id)
+        )
+        ranked.append(((sim + bonus) * weight, row))
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    return [row for _, row in ranked]
+
+
+async def retrieve_episodic_memories(
+    conn: Connection,
+    query_text: str,
+    *,
+    session_id: str,
+    kp_id: str,
+    query_embedding: Sequence[float] | None = None,
+    min_similarity: float = 0.45,
+    limit: int = 3,
+) -> list[dict]:
+    limit = min(limit, 3)
+    if limit <= 0 or not query_text.strip() or _PRIVATE.search(query_text):
+        return []
+    phrases, short = _search_terms(query_text)
+    queries = []
+    if phrases:
+        queries.append(
+            (
+                """SELECT e.*, -bm25(memory_entries_fts) AS relevance
+            FROM memory_entries_fts JOIN memory_entries e ON e.id=entry_id
+            WHERE memory_entries_fts MATCH ?""",
+                [" OR ".join(phrases)],
+            )
+        )
+    if short:
+        clause = "(e.kp_name LIKE ? OR e.tag LIKE ? OR e.content LIKE ?)"
+        queries.append(
+            (
+                "SELECT e.*, 1.0 AS relevance FROM memory_entries e WHERE ("
+                + " OR ".join([clause] * len(short))
+                + ")",
+                [f"%{word}%" for word in short for _ in range(3)],
+            )
+        )
+    results = {}
+    if query_embedding is not None and len(query_embedding):
+        try:
+            semantic = await _semantic_hits(
+                conn, query_embedding, session_id, kp_id, min_similarity, phrases
+            )
+            for row in semantic[:limit]:
+                results[row["id"]] = _memory_context(row, session_id)
+        except sqlite3.Error:
+            pass  # Older stores may only have the lexical index.
+    for sql, params in queries:
+        if len(results) >= limit:
+            break
+        try:
+            rows = await conn.execute_fetchall(
+                sql + _RANK, (*params, session_id, kp_id, session_id, kp_id)
+            )
+        except sqlite3.Error:
+            continue
+        for row in rows:
+            if row["id"] in results or _private_entry(row):
+                continue
+            results[row["id"]] = _memory_context(row, session_id)
+            if len(results) == limit:
+                break
+    return list(results.values())
+
+
 class MemoryRepository:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, embedder: EmbeddingClient | None = None):
+        self.embedder = embedder
         self.db = db
 
     async def append_evidence(self, **fields) -> str:
@@ -143,13 +431,55 @@ class MemoryRepository:
         return previous, summary, [dict(row) for row in rows]
 
     async def save_summary(self, session_id, previous, summary):
+        if _PRIVATE.search(summary.model_dump_json()):
+            return
+        groups = (
+            ("analogy", summary.effective_analogies),
+            ("breakthrough", summary.key_breakthroughs),
+            ("misconception", summary.resolved_misconceptions),
+        )
+        vectors = await embed_entries(
+            self.embedder, [text for _, items in groups for text in items]
+        )
         async with self.db.write() as conn:
             # A slower worker must not replace a more recent summary.
-            await conn.execute(
+            updated = await conn.execute(
                 """UPDATE sessions SET summary_memory_json=?
                     WHERE id=? AND summary_memory_json=?""",
                 (summary.model_dump_json(), session_id, previous),
             )
+
+            if not updated.rowcount:
+                return
+            # A background summary may finish after the learner changed focus.
+            origin = await fetch_one(
+                conn,
+                """
+                SELECT p.id AS path_id,p.course_id,k.value->>'id' AS kp_id,k.value->>'name' AS kp_name
+                FROM sessions s JOIN mastery_paths p ON p.id=s.path_id,
+                     json_each(p.modules_json) m, json_each(m.value,'$.knowledge_points') k
+                WHERE s.id=? AND k.value->>'id'=coalesce(
+                    (SELECT kp_id FROM messages WHERE session_id=s.id AND thread_id='main'
+                    AND seq_no=?), s.active_kp_id, p.current_kp_id, json_extract(p.modules_json,'$[0].knowledge_points[0].id'))
+                """,
+                session_id,
+                summary.compressed_upto_seq,
+            )
+            if origin is None:
+                return
+            for kind, items in groups:
+                resolved = kind == "misconception"
+                for text in items:
+                    await upsert_memory_entry(
+                        conn,
+                        session_id=session_id,
+                        **dict(origin),
+                        entry_type=kind,
+                        content=text,
+                        tag=text if resolved else "",
+                        resolved=resolved,
+                        embedding=vectors.get(text),
+                    )
 
     async def context_data(
         self, session_id: str, path_id: str, kp_id: str, thread_id: str

@@ -40,10 +40,16 @@ from app.domain.models import (
     Verdict,
 )
 from app.domain.scheduler import schedule_review
+from app.engine.embeddings import EmbeddingClient, safe_embed
 from app.engine.llm_client import LLMCallOptions, LLMClient, StructuredOutputError
 from app.storage.course_repo import load_path, refresh_dag_priors
 from app.storage.database import fetch_one
-from app.storage.memory_repo import SCORING_KINDS, insert_evidence, scoring_history
+from app.storage.memory_repo import (
+    SCORING_KINDS,
+    insert_evidence,
+    scoring_history,
+    upsert_memory_entry,
+)
 from app.storage.profile_repo import ProfileRepository
 from app.storage.quiz_repo import (
     Interaction,
@@ -216,8 +222,10 @@ class Evaluator:
         llm_client: LLMClient | None,
         *,
         owner_turn_id: str | None = None,
+        embedder: EmbeddingClient | None = None,
     ):
         self.owner_turn_id = owner_turn_id
+        self.embedder = embedder
         self.repo = repo
         self.client = llm_client
         self._hint_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
@@ -391,6 +399,26 @@ class Evaluator:
     async def _commit(
         self, claimed: Interaction, answer: str, grade: GradeResult, conversation: bool
     ):
+        embedding = None
+        if (
+            self.embedder
+            and grade.misconception_tag
+            and grade.verdict in (Verdict.INCORRECT, Verdict.PARTIAL)
+        ):
+            async with self.repo.db.connection() as conn:
+                point = await fetch_one(
+                    conn,
+                    """SELECT k.value->>'name' FROM mastery_paths p,
+                       json_each(p.modules_json) m, json_each(m.value,'$.knowledge_points') k
+                       WHERE p.id=? AND k.value->>'id'=?""",
+                    claimed.path_id,
+                    claimed.quiz.kp_id,
+                )
+            if point:
+                embedding = await safe_embed(
+                    self.embedder,
+                    f"{point[0]} {grade.misconception_tag} {grade.feedback_md}",
+                )
         async with self.repo.db.write() as conn:
             item = await read_quiz(conn, claimed.quiz.quiz_id)
             quiz = item.quiz
@@ -420,7 +448,7 @@ class Evaluator:
             )
             data = await load_path(conn, item.path_id, item.session_id)
             if grade.verdict != Verdict.UNGRADED:
-                await _apply_grade(conn, item, data, grade, now)
+                await _apply_grade(conn, item, data, grade, now, embedding)
             await set_session_state(
                 conn, item.session_id, "generating" if self.owner_turn_id else "idle"
             )
@@ -481,7 +509,9 @@ class Evaluator:
         )
 
 
-async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: str):
+async def _apply_grade(
+    conn, item: Interaction, data, grade: GradeResult, now: str, embedding=None
+):
     quiz = item.quiz
     independent = not quiz.assistance_used
     # A due review tests retention of an already mastered KP. Freeze its purpose
@@ -635,6 +665,21 @@ async def _apply_grade(conn, item: Interaction, data, grade: GradeResult, now: s
     )
     if updated.rowcount != 1:
         raise QuizConflict("知识点版本冲突")
+    if misconception:
+        await upsert_memory_entry(
+            conn,
+            session_id=item.session_id,
+            path_id=item.path_id,
+            course_id=data.path.course_id,
+            kp_id=kp.id,
+            kp_name=kp.name,
+            entry_type="misconception",
+            content=misconception.description,
+            tag=misconception.tag,
+            resolved=misconception.resolved,
+            embedding=embedding,
+            now=now,
+        )
     data.states[kp.id] = state
     if not retention_only:
         await refresh_dag_priors(conn, data.path, data.states, data.profile, now)

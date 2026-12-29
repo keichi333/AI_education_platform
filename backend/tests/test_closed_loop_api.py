@@ -45,6 +45,7 @@ def make_settings(db_path: Path | str) -> Settings:
     return Settings(
         _env_file=None,
         database_path=str(db_path),
+        embedding_provider="disabled",
         llm_api_key="",
         deepseek_api_key="",
         llm_dag_thinking=False,

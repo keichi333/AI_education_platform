@@ -183,7 +183,12 @@ class TeachingOrchestrator:
             return None, messages, None, context
         pending = turn.pending
         if pending and waiting_state(pending.assessment_kind) != "awaiting_quiz":
-            evaluator = Evaluator(self.quiz_repo, client, owner_turn_id=turn.id)
+            evaluator = Evaluator(
+                self.quiz_repo,
+                client,
+                owner_turn_id=turn.id,
+                embedder=self.memory.repo.embedder,
+            )
             grade = await evaluator.evaluate_conversational_response(pending, content)
             if (
                 pending.assessment_kind == AssessmentKind.FEYNMAN

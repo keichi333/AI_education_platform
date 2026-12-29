@@ -9,6 +9,7 @@ from app.domain.models import (
     LongTermProfilePublic,
 )
 from app.storage.database import Database, fetch_one
+from app.storage.memory_repo import clear_episodic_memories
 
 
 async def _read(conn, profile_id):
@@ -37,6 +38,8 @@ class ProfileRepository:
             await conn.execute(
                 "DELETE FROM learner_profiles WHERE profile_id=?", (profile_id,)
             )
+            if profile_id == "default":
+                await clear_episodic_memories(conn)
         return LongTermProfilePublic(profile_id=profile_id)
 
     @staticmethod

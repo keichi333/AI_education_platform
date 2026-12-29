@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi", "uvicorn[standard]", "pydantic>=2.8,<3", "pydantic-settings",
-    "aiosqlite", "openai", "pymupdf4llm", "python-multipart",
+    "aiosqlite", "openai", "pymupdf4llm", "python-multipart", "fastembed",
 ]
 
 [dependency-groups]

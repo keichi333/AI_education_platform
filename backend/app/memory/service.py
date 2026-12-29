@@ -3,9 +3,10 @@ from dataclasses import dataclass
 
 from app.domain.learner_model import learner_model_summary
 from app.domain.models import KPState, MicroPlan
+from app.engine.embeddings import safe_embed
 from app.engine.memory_compressor import MemoryCompressor, summary_context
 from app.storage.branch_repo import BranchRepository
-from app.storage.memory_repo import MemoryRepository
+from app.storage.memory_repo import MemoryRepository, retrieve_episodic_memories
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,7 @@ class MemoryService:
         self, repo: MemoryRepository, branches: BranchRepository | None = None
     ):
         self.repo = repo
-        self.branches = branches or BranchRepository(repo.db)
+        self.branches = branches or BranchRepository(repo.db, repo.embedder)
 
     async def compress_history(self, session_id, client):
         if client is None:
@@ -80,6 +81,21 @@ class MemoryService:
             targeting,
             memory,
         ) = await self.repo.context_data(session_id, path_id, kp_id, thread_id)
+        episodic = []
+        if thread_id == "main":
+            latest = next(
+                (m["content_md"] for m in reversed(messages) if m["role"] == "user"), ""
+            )
+            query = f"{kp.name} {latest[:480]} {kp.summary[:480]}"
+            vector = await safe_embed(self.repo.embedder, query)
+            async with self.repo.db.read() as conn:
+                episodic = await retrieve_episodic_memories(
+                    conn,
+                    query,
+                    session_id=session_id,
+                    kp_id=kp_id,
+                    query_embedding=vector,
+                )
         recent = messages[-4:]
         latest_user = next((m for m in reversed(recent) if m["role"] == "user"), None)
         if micro_plan is not None:
@@ -111,6 +127,8 @@ class MemoryService:
         compact = summary_context(memory) if memory and memory.rolling_summary else None
         if compact:
             summary["memory_summary"] = compact
+        if episodic:
+            summary["episodic_memories"] = episodic
         return TurnContext(
             summary,
             {
@@ -118,6 +136,7 @@ class MemoryService:
                 "kp_state": state.model_dump(mode="json"),
                 "source_chunks": chunks,
                 **({"summary_memory": compact} if compact else {}),
+                **({"episodic_memories": episodic} if episodic else {}),
                 "messages": messages,
                 "last_feedback": feedback,
                 **(

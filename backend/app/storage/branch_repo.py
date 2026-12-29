@@ -12,9 +12,15 @@ from app.domain.models import (
     TextAnchor,
     WidgetAnchor,
 )
+from app.engine.embeddings import EmbeddingClient, embed_entries
 from app.storage.course_repo import load_path
 from app.storage.database import Database, fetch_one
-from app.storage.memory_repo import Evidence, insert_evidence, recent_takeaways
+from app.storage.memory_repo import (
+    Evidence,
+    insert_evidence,
+    recent_takeaways,
+    upsert_memory_entry,
+)
 
 
 class BranchNotFound(LookupError):
@@ -114,8 +120,8 @@ async def _check_idle(conn, session_id, branch_id):
         raise BranchConflict("分支正在生成回答")
 
 
-async def _merge_misconceptions(conn, path_id, branch, takeaway, stamp):
-    data = await load_path(conn, path_id, branch.session_id)
+async def _merge_misconceptions(conn, data, branch, takeaway, stamp):
+    path_id = data.path.id
     state = data.states[branch.kp_id]
     items = state.active_misconceptions
     before = len(items)
@@ -150,7 +156,8 @@ async def _merge_misconceptions(conn, path_id, branch, takeaway, stamp):
 
 
 class BranchRepository:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, embedder: EmbeddingClient | None = None):
+        self.embedder = embedder
         self.db = db
 
     async def create_branch(
@@ -300,6 +307,15 @@ class BranchRepository:
         takeaway: BranchTakeaway | None,
         expected_count: int,
     ):
+        if takeaway:
+            tags = list(
+                dict.fromkeys(
+                    " ".join(t.split()) for t in takeaway.exposed_misconceptions
+                )
+            )
+            vectors = await embed_entries(
+                self.embedder, [takeaway.one_line_summary, *tags]
+            )
         async with self.db.write() as conn:
             branch = await read_branch(conn, session_id, branch_id)
             if branch.status != "open":
@@ -334,9 +350,40 @@ class BranchRepository:
                         payload=takeaway.model_dump(mode="json"),
                     ),
                 )
+                data = await load_path(conn, path_id, session_id)
+                kp = next(
+                    k
+                    for m in data.path.modules
+                    for k in m.knowledge_points
+                    if k.id == branch.kp_id
+                )
+                origin = {
+                    "session_id": session_id,
+                    "path_id": path_id,
+                    "course_id": data.path.course_id,
+                    "kp_id": kp.id,
+                    "kp_name": kp.name,
+                    "now": stamp,
+                }
+                await upsert_memory_entry(
+                    conn,
+                    **origin,
+                    entry_type="branch_takeaway",
+                    content=takeaway.one_line_summary,
+                    embedding=vectors.get(takeaway.one_line_summary),
+                )
                 if takeaway.exposed_misconceptions:
+                    for tag in tags:
+                        await upsert_memory_entry(
+                            conn,
+                            **origin,
+                            entry_type="misconception",
+                            tag=tag,
+                            content=tag,
+                            embedding=vectors.get(tag),
+                        )
                     state = await _merge_misconceptions(
-                        conn, path_id, branch, takeaway, stamp
+                        conn, data, branch, takeaway, stamp
                     )
             return await read_branch(conn, session_id, branch_id), state
 

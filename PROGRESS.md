@@ -6,7 +6,7 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 5 逐模块推进中：第 1 个模块 M5-01A（学生建模 FSRS-6 + DAG 先验传递）已验收提交（后端 607/607 全绿）；已签发第 2 个模块后端工单 M5-02A（学习记忆 SQLite FTS5 跨轮/跨课情景召回）待派发。`
+- **当前阶段**：`Phase 5 逐模块推进中：前 2 个模块 M5-01A（学生建模 FSRS-6 + DAG 先验传递）与 M5-02A（学习记忆本地 BGE 语义向量 + SQLite FTS5 混合情景召回）已全部验收提交（后端 652/652 全绿）；正在细化第 3 个模块 M5-03A（学习评价：错因驱动选择题干扰项）架构与工单。`
 - **最后更新**：`2026-12-29`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
@@ -86,7 +86,7 @@
 |---|---|---|---|---|
 | `P5-SPEC` | Phase 5 增量架构 V5.0 定稿（6×1 精简高光路线图）与首单签发 | Antigravity | [architecture-v5.md](docs/architecture-v5.md) | `[x]` 已定稿 |
 | `M5-01A` | 模块 03 学生建模（纯后端）：FSRS-6（21 参数 $w_{20}$/$w_{19}$）+ DAG 先修先验传递 | Codex | [M5-01A](docs/tasks/M5-01A-backend-fsrs6-and-dag-prior-propagation.md) | `[x]` 已验收 |
-| `M5-02A` | 模块 02 学习记忆（纯后端）：迁移 `007` SQLite `FTS5` 跨轮/跨课历史类比与顽固误解情景召回 | Codex | [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) | `[ ]` 待派发 |
+| `M5-02A` | 模块 02 学习记忆（纯后端）：迁移 `007` 本地 Embedding 语义向量（`bge-small-zh-v1.5`）+ SQLite `FTS5` 混合情景召回 | Codex | [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) | `[x]` 已验收 |
 | `M5-03A` | 模块 06 学习评价（纯后端）：错因驱动选择题干扰项（私有映射 + 0 延迟确定性诊断回流） | Codex | 待签发 | `[ ]` 待规划 |
 | `M5-04A/B` | 模块 04 教学规划（先后后前）：三阶渐进提示阶梯（1/3→2/3→3/3）+ 反迎合护栏 | Codex | 待签发 | `[ ]` 待规划 |
 | `M5-05A/B` | 模块 01 教材与路径（先后后前）：NotebookLM 式受控原文切片接口与 `[原文]` 溯源浮窗 | Codex | 待签发 | `[ ]` 待规划 |
@@ -184,3 +184,13 @@
 - **2026-12-29 (`P4-UI-V3` 前端 UI V3.0 纯净冷白重设计验收通过)**：独立 Review 全部 17 个新增/修改前端文件（零后端及 API/DTO 契约改动），复跑 `pnpm tsc --noEmit` 0 错、`pnpm vitest run`（15 文件 **96/96 通过**，含 `dagLayout.test.ts` 与全仓零渐变/零暖黄测试 `studio-surfaces.test.ts`）与 `pnpm build` 成功。`dagLayout.ts` 实现 Kahn 最长路径动态拓扑分层与超 3 节点自动分行，`RouteMap.tsx` 实现长边外绕避障贝塞尔连线与 `ResizeObserver` 响应式重算，`OutlinePreview.tsx` 实现无损源图投影与撤销移除（恢复模块/先修边/跳过态）及 FLIP 模块调序，`CourseIngestView.tsx` 落地宽屏双栏导入、确定性书脊继续学习列表与 41 格标尺二次确认重置，`LearnerStatusPanel.tsx` 彻底移除大号 KPI 数字盒升级为能力光谱轨、4px 掌握条、FSRS-5 迷你衰减曲线与通关点阵，全站落地 6 类克制动效与 `prefers-reduced-motion` 降级。真实 `deepseek-flash` + `:memory:` 后端 + Chrome 三视口实测通过：`1280×800` 笔记本首屏按钮 `y=661px` 完整可见且工作台自动折叠右抽屉、`2560×1440` 2K 屏流体根字号平滑放缩至 `~19.41px`、`1440×900` 三栏工作台与动态路线图跳过/撤销联动均零横向溢出、零控制台报错、24/24 网络请求全绿，验收后已关闭临时服务并确认端口清空。
 - **2026-12-29 (`P5-SPEC` Phase 5 立项定稿与首单 `M5-01A` 签发)**：围绕「产品演示惊艳度最大化 × 零重型依赖 × 零界面臃肿」原则，完成六大模块 6×1 精简高光路线图定稿（[docs/architecture-v5.md](docs/architecture-v5.md)），采用逐个模块、先后端后前端节奏，率先签发第 1 个模块后端工单 `M5-01A`（模块 03 学生建模：FSRS-6 间隔调度 + DAG 先修先验传递）。
 - **2026-12-29 (`M5-01A` 验收通过 & 签发 `M5-02A`)**：独立 Review 全部 9 个新增/修改后端文件并复跑 `uv run ruff check .` 全绿、`uv run pytest` **607/607 通过**（含 `test_fsrs6_and_dag_prior.py` 15 项）。`scheduler.py` 准确升级至 FSRS-6 标准 21 参数（$w_{20}=0.1542$、$w_{19}$ 同日阻尼），满足 $R(t=S)=0.90$ 恒等式并无损兼容历史 `fsrs5`/`v3_srs` 记录；`learner_model.py` 实现单跳真实信号 DAG 先验传递（严守 `[0.08, 0.70]` 钳位与 `observation_count=0` 零虚假掌握边界），并在 `evaluator.py` 与 `course_repo.py` 短事务接入。已本地提交 `25b2af4`，并细化 [docs/architecture-v5.md](docs/architecture-v5.md) 签发第 2 个模块后端工单 `M5-02A`（迁移 `007` SQLite FTS5 `trigram` 情景记忆召回）。
+- **2026-12-29 (`M5-02A` 初版 Review → R1 语义向量升级)**：审核后端 Codex 交付的纯 FTS5 初版，实测发现连续无空格中文长句（如课程标题或学生自然语言提问）被整体括入双引号导致 FTS5 召回为空。经与负责人确认，将 [docs/architecture-v5.md](docs/architecture-v5.md) 第 3 节与 [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) 升级为 R1 方案：引入轻量 `fastembed`（ONNX Runtime，默认 `BAAI/bge-small-zh-v1.5`）在 SQLite 事务外计算 `float32 BLOB` 语义向量并做余弦召回，同时修复 FTS5 中文滑动 3 字 trigram 作为字面加分与离线兜底；待后端 Codex 按 R1 返工交付后统一验收提交。
+- **2026-12-29 (`M5-02A` R1 语义向量升级验收通过)**：独立 Review 全部新增/修改后端文件（含 `embeddings.py`、`007_memory_fts5.sql`、`memory_repo.py`、`memory/service.py`、`evaluator.py`、`branch_repo.py`、`profile_repo.py`、`orchestrator.py`、`prompts.py`、`config.py`、`main.py` 及 45 项 `test_episodic_memory_fts5.py` 测试），复跑 `uv run ruff check .` 零警告、`uv run pytest` **652/652 全绿**（沙盒无网零外网下载）。指挥官额外开展真实 `BAAI/bge-small-zh-v1.5`（512 维 ONNX）+ `deepseek-flash` 联合实测：热查询延迟 **`3.4–4.8ms`**、7 条批量 `20.1ms`（`2.9ms/条`）；跨学科零字面重合精准召回（化学配平 → 一元一次方程天平类比 `0.656`、网络三次确认 → TCP 打电话类比 `0.629`、自变量/因变量混淆 → 函数定义域/值域误解 `0.617`、无关问句 `0 hits`）；真实《质量守恒定律》首轮教学（`5.59s`）自然借用数学“天平”类比且零内部字段泄露、零虚假掌握（`stage=covered / mastery=0.0`），重置长期档案后 `memory_entries` 与 `memory_entries_fts` 同步归零。
+
+---
+
+## 6. 已知局限与后续可替换优化清单
+
+| 编号 | 所属模块 / 工单 | 当前方案 | 已知局限（小缺陷） | 后续替换 / 升级路径 |
+|---|---|---|---|---|
+| `TD-01` | 模块 02 学习记忆（`M5-02A`） | `fastembed`（CPU ONNX）+ `BAAI/bge-small-zh-v1.5`（512 维，约 95MB） | 1. 属纯中文轻量模型，对**全英文教材或重度代码内容**语义召回偏弱；<br>2. 对极抽象跨学科暗喻的相似度区分边界略窄，实测理工科无关条目存在 `0.46–0.52` 基底分，在默认阈值 `0.45` 下偶有次位伴随噪声（强命中在 `0.61–0.66`，当前由 LLM 自行忽略）；<br>3. 首次真实运行需从 HuggingFace 拉取约 95MB 权重（国内直连慢时需配置 `HF_ENDPOINT=https://hf-mirror.com`，超 10s 时首轮自动降级至 FTS5 待后台缓存完成）。 | 已预留配置解耦与 `embedding_dim` 按行隔离：<br>1. **零代码切换**：改环境变量 `EMBEDDING_MODEL` 为 `BAAI/bge-base-zh-v1.5` 或多语种模型（如 `intfloat/multilingual-e5-small`），或切 `EMBEDDING_PROVIDER=openai` 接入远端 Embedding API；后续也可视需要微调 `min_similarity`（如 `0.52–0.55`）；<br>2. **本机 GPU 升级**：后续如需利用本地 PyTorch GPU 环境跑大模型（如 `BAAI/bge-m3` / `Qwen3-Embedding`），仅需在 `backend/app/engine/embeddings.py` 新增一个 provider 分支（或起独立本地 OpenAI 兼容 embedding 服务对接 `provider=openai`），无需改动数据库或召回主逻辑。 |

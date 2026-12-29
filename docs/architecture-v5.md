@@ -52,26 +52,29 @@
 
 ---
 
-## 3. 模块 02 · 学习记忆增量设计（`M5-02A`：SQLite FTS5 情景记忆召回）
+## 3. 模块 02 · 学习记忆增量设计（`M5-02A`：本地 Embedding 语义向量 + SQLite FTS5 混合情景召回）
 
-### 3.1 数据库迁移 `007_memory_fts5.sql`
-- 新增普通表 `memory_entries`（结构化情景记忆条目，带时序与复发计数）与同步 FTS5 虚表 `memory_entries_fts`（采用 SQLite 3.49 原生 `tokenize='trigram'`，免外部中文分词依赖）：
-  - `memory_entries` 字段：`id TEXT PRIMARY KEY`、`session_id TEXT NOT NULL`、`path_id TEXT NOT NULL`、`course_id TEXT NOT NULL`、`kp_id TEXT NOT NULL`、`kp_name TEXT NOT NULL`、`entry_type TEXT NOT NULL`（`'misconception' | 'analogy' | 'branch_takeaway' | 'breakthrough'`）、`tag TEXT NOT NULL DEFAULT ''`、`content TEXT NOT NULL`、`reoccurred_count INTEGER NOT NULL DEFAULT 1`、`resolved INTEGER NOT NULL DEFAULT 0`、`created_at TEXT NOT NULL`、`updated_at TEXT NOT NULL`。
-  - `memory_entries_fts`：`CREATE VIRTUAL TABLE IF NOT EXISTS memory_entries_fts USING fts5(entry_id UNINDEXED, kp_name, tag, content, tokenize='trigram');`（应用层在同事务内同步增删改，避免触发器在跨版本迁移下的隐性复杂性）。
-- **隐私与防泄露红线**：复用 `memory_compressor._PRIVATE` 守卫，所有写入与召回均拦截含 `expected_answer / rubric / criteria_results / api_key / sk-...` 的内容；调用 `ProfileRepository.reset_profile()` 重置长期学习档案时同步清空 `memory_entries` 与 `memory_entries_fts`，确保隐私可一键彻底清除。
+### 3.1 Embedding 运行时与存储架构（零外部向量库、零 PyTorch）
+- **轻量本地中文向量模型**：引入 `fastembed`（ONNX Runtime，无需 PyTorch），默认模型 `BAAI/bge-small-zh-v1.5`（512 维，缓存至 `backend/data/runtime/models`）；同时支持环境变量切换 `EMBEDDING_PROVIDER=local|openai|disabled`（可无缝指向兼容 OpenAI `/embeddings` 的远端接口，或在离线单测/降级场景静默回退）。
+- **数据库迁移 `007_memory_fts5.sql`**：
+  - `memory_entries` 新增 `embedding_blob BLOB`（`struct` 紧凑 `float32` 数组，每条仅 2KB）与 `embedding_dim INTEGER NOT NULL DEFAULT 0`，与 `id / session_id / path_id / course_id / kp_id / kp_name / entry_type / tag / content / reoccurred_count / resolved / created_at / updated_at` 同表存储；
+  - 保留 `memory_entries_fts`（SQLite 3.49 原生 `FTS5` `tokenize='trigram'`）作为**字面精确加权与离线无向量兜底**。
+- **短事务与隐私铁律**：
+  - 所有文本先经 `_PRIVATE` 过滤后再计算向量（敏感词绝不送入 Embedding 模型）；
+  - 向量推理（`asyncio.to_thread` 本地 ONNX 或远端 HTTP）**严格在 SQLite 事务之外执行**，算完向量后再进入短写/读事务；
+  - 调用 `ProfileRepository.reset_profile()` 时同步清空 `memory_entries`（含向量）与 `memory_entries_fts`。
 
-### 3.2 四类写入点（均复用既有短事务，零新增 LLM 调用）
-1. **评测误解记录/复发（`backend/app/engine/evaluator.py`）**：`_apply_grade` 检测到 `MisconceptionItem` 时，若已有同 `entry_type='misconception'` 且同 `tag` 的记录，则递增 `reoccurred_count` 并更新 `updated_at` / `resolved`；否则插入新条目。
-2. **旁问结案回流（`backend/app/storage/branch_repo.py`）**：分支结案写入 `BranchTakeaway` 时，将 `one_line_summary` 记为 `branch_takeaway`，并将 `exposed_misconceptions` 记为 `misconception`。
-3. **L2 滚动压缩沉淀（`backend/app/storage/memory_repo.py` `save_summary`）**：保存新摘要时，去重索引其中的 `effective_analogies`（`analogy`）、`key_breakthroughs`（`breakthrough`）与 `resolved_misconceptions`（标记或写入已化解）。
+### 3.2 四类写入点
+1. **评测误解记录/复发（`backend/app/engine/evaluator.py`）**：`_apply_grade` 检测到 `MisconceptionItem` 时，先在事务外计算向量，再在短事务内写入/递增 `reoccurred_count`。
+2. **旁问结案回流（`backend/app/storage/branch_repo.py`）**：分支结案写入 `BranchTakeaway` 前在事务外为 `one_line_summary` 与 `exposed_misconceptions` 批量计算向量，再随结案短事务一并落库。
+3. **L2 滚动压缩沉淀（`backend/app/storage/memory_repo.py` `save_summary`）**：在进入写事务前为 `effective_analogies`、`key_breakthroughs`、`resolved_misconceptions` 预计算向量，CAS 更新成功后同事务写入。
 4. **重置清空（`backend/app/storage/profile_repo.py` `reset_profile`）**：同步清空 `memory_entries` 与 `memory_entries_fts`。
 
-### 3.3 精准情景召回与 Prompt 注入
-- 在 `MemoryRepository` 实现 `retrieve_episodic_memories(conn, query_text, *, session_id, kp_id, limit=3)`：
-  - 安全提取中英文关键词（过滤符号、对 FTS5 特殊字符做严格引号转义，绝不因 `C++`/`OR`/`"`/`*` 抛出 `OperationalError`）；
-  - 优先用 FTS5 `trigram` + `bm25()` 匹配 3 字以上词组；若不足 `limit` 条，对 2 字关键词做参数化 `LIKE` 温和回退；
-  - 排序权重兼顾相关性、`reoccurred_count`（顽固复发误解优先）与跨会话/跨知识点复用价值，至多返回 3 条精炼条目（每条 `content` 截断至 `<= 160` 字）。
-- 在 `MemoryService.build_turn_context(..., thread_id="main")` 仅当召回结果非空时注入 `executor_context["episodic_memories"]` 与 `planner_summary["episodic_memories"]`，并在 `prompts.py` 增加 1 句克制提示：教学时可自然关联学生过往买账的类比或提前防范复发误区，但严禁把历史记忆当作当前知识点已掌握的证据。
+### 3.3 语义 + 字面混合召回与 Prompt 注入
+- 在 `MemoryRepository` 实现 `retrieve_episodic_memories(conn, query_text, *, session_id, kp_id, query_embedding=None, limit=3)`：
+  - **主路径（语义向量余弦相似度）**：当 `query_embedding` 可用时，扫描同维度非敏感候选记忆（最近 500 条内 `<2ms`），过滤相似度阈值（如 `cos >= 0.45`），即使**跨学科零字面重合**（如数学“天平平衡”类比 → 化学方程式配平）也能精准召回；并叠加 FTS5 精确命中微加分、复发次数加权与跨课复用加权；
+  - **兜底路径（FTS5 中文滑动 trigram + 短词 `LIKE`）**：当向量关闭或推理异常返回 `None` 时无感降级，对 `>=4` 字连续中文片段切分滑动 3 字 trigram（剔除常见疑问虚词防误召回），确保零崩溃；
+- 在 `MemoryService.build_turn_context(..., thread_id="main")` 事务外计算查询向量，仅当召回非空时注入 Top-3 `episodic_memories` 至 `planner_summary` 与 `executor_context`，并在 `prompts.py` 引导模型自然关联而不将其当作掌握证据。
 
 ---
 
