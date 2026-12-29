@@ -127,8 +127,48 @@
 
 ---
 
-## 5. 后续模块接口预留摘要（逐模块细化签发）
+## 5. 模块 04 · 教学规划增量设计（`M5-04A` → `M5-04B`：三阶渐进提示阶梯 + 反迎合护栏）
 
-- **`M5-04A/B`（模块 04 规划）**：`QuizContract` 新增 `hints_given: list[str]` 与 `max_hints: int = 3`，`/hint` 按 1→2→3 阶递增生成不泄底提示；规划/执行提示词加入反迎合条款。
+### 5.1 三阶渐进提示阶梯（Progressive 3-Tier Hint Ladder）
+当前 `POST /api/v1/quizzes/{quiz_id}/hint` 单题仅能生成 1 条静态提示，遇到难题时学生无阶梯式脚手架可用。`M5-04A` 将服务端提示升级为严格有序、绝不泄底的 **3 阶渐进阶梯**：
+1. **Level 1（轻点拨）**：指出应关注的关键条件或概念边界（1–2 句思考切入点），不点破解法与答案；
+2. **Level 2（核心线索）**：在前一阶基础上进一步点明核心原理、关键对比维度或通用思路，不重复第 1 阶内容；
+3. **Level 3（分步拆解）**：给出 2–3 步分析/推导框架及第一步切入方式，将最终判断/计算严格留给学生，仍绝不泄露正确选项、最终数值、标准答案、量规或干扰项诊断。
+
+#### 5.1.1 协议与幂等防连点设计（100% 向后兼容）
+- **请求体（可选）**：`POST /api/v1/quizzes/{quiz_id}/hint` 接受可选 JSON `QuizHintRequest(level: int | None = Field(default=None, ge=1, le=3))`：
+  - `body` 省略或 `level is None`（兼容旧客户端）：等价于请求第 1 阶；若已生成 $\ge 1$ 阶则直接幂等返回当前已有提示（零 LLM 调用）；
+  - `level <= len(hints_given)`：直接幂等返回已持久化的全部提示（连点同一阶绝不跳阶、不重复调模型）；
+  - `level == len(hints_given) + 1`：在单题 `asyncio.Lock` 保护下（**SQLite 事务外**）调用模型生成对应阶梯提示，经 `_safe_hint` 防泄底与防重复校验后落库；
+  - `level > len(hints_given) + 1`（如未看第 1 阶直接请求第 3 阶）：返回 HTTP `409` `QuizConflict("请按顺序逐级获取提示")`；
+  - `status != "awaiting_input"` 时请求尚未生成的新阶梯（或无历史提示）：返回 HTTP `409` `QuizConflict("该题已提交")`。
+- **响应 DTO（`QuizHint`）与公开题卡（`_QuizFields` / `QuizCardPublic`）**：
+  - `_QuizFields`（`QuizCardPublic` & `QuizContract` 共享）保留 `hint_text: str | None = None`（恒等于最新一条提示 `hints_given[-1]`），新增：
+    - `hints_given: list[str] = Field(default_factory=list)`（当 `assistance_used == False` 时 `to_public()` 严格投影为 `[]` 与 `hint_text=None`，严禁泄出预存提示）；
+    - `max_hints: int = Field(default=3, ge=1, le=3)`；
+  - `QuizHint` 保留 `quiz_id`、`hint_text`、`assistance_used=True`，新增 `hint_level: int`（`1..3`）、`max_hints: int = 3`、`hints_given: list[str]`、`has_more_hints: bool`。
+- **数据库迁移 `009_phase5_progressive_hints.sql`**：
+  ```sql
+  ALTER TABLE quiz_interactions ADD COLUMN hints_given_json TEXT NOT NULL DEFAULT '[]';
+  ```
+  - 兼容历史旧行：`read_quiz` 读取时若 `hints_given_json` 为空但 `assistance_used=1` 且 `hint_text` 非空，自动还原为 `hints_given=[hint_text]`；
+  - 行为证据隔离：第 1 阶（`assistance_used` 首次变为 `True`）记录 `{"event": "hint_used", "hint_level": 1}`；第 2/3 阶记录 `{"event": "hint_escalated", "hint_level": level}`（既保留研究级阶梯遥测，又不破坏既有 `hint_used` 计数与受助状态机）。
+
+### 5.2 反迎合护栏（Anti-Sycophancy Guardrails）
+针对教学 Agent 常见的“顺着学生错误前提附和、对含糊/错误作答盲目赞美”问题，在规划、执行、评审三处建立确定性 + 提示词联动护栏：
+1. **全局指令与旁问守则（`backend/app/engine/prompts.py`）**：
+   - `BASE` 与 `BRANCH` 明确禁止空洞迎合与附和错误前提；当学生质疑教材结论或坚持错误理解时，仅平静认可其思考/追问态度，随即紧扣教材依据或反例温和而明确地指出分歧，绝不迁就修改正确结论；
+2. **规划器确定性指令（`backend/app/engine/planner.py` `align_plan`）**：
+   - `CLAIM_UNDERSTOOD`：显式下发 `override_guidance`，禁止在未经独立检验前夸赞学生「已经掌握」，直接自然发起本轮简短检验；
+   - `READY_TO_ADVANCE`（未达标）：收紧引导语，严禁盲目赞美未验证掌握，清楚说明通过检验即可推进；
+3. **执行器错后联动与评审器约束（`backend/app/engine/executor.py`、`evaluator.py`）**：
+   - `execution_messages` 在主线 `mode == "teach"` 且 `last_feedback.verdict in ("incorrect", "partial")` 时，自动追加确定性反迎合指令，要求温和直指偏差、严禁先夸「很棒/完全正确」再拐弯；
+   - `evaluator.py` `_REVIEW` 明确禁止对 `incorrect`/`partial` 作答使用迎合式赞美。
+
+---
+
+## 6. 后续模块接口预留摘要（逐模块细化签发）
+
+- **`M5-04B`（模块 04 前端）**：复用 `QuizCard` 现有「需要提示」按钮渲染 `1/3 → 2/3 → 3/3` 累积提示阶梯，零新增多余控件（待 `M5-04A` 验收通过后签发）。
 - **`M5-05A/B`（模块 01 教材溯源）**：新增 `GET /api/v1/courses/{course_id}/chunks?ids=...`（只返回受控切片，不暴露全书 `raw_text`）；前端知识点与讲解卡渲染极轻 `[原文]` 角标与冷白浮窗。
 - **`M5-06A/B`（模块 05 费曼可教代理）**：费曼动作生成带典型误解的「小迷糊同伴」请教开场（`feynman_persona` 区块），学生纠错回答进入既有费曼评分与双图对照闭环。
