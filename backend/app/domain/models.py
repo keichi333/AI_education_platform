@@ -160,6 +160,19 @@ class TextChunk(Model):
     text: str
 
 
+class CourseChunkPublic(Model):
+    chunk_id: Identifier
+    page_or_section: str
+    heading: str
+    text: str
+
+
+class CourseChunksResponse(Model):
+    course_id: Identifier
+    chunks: list[CourseChunkPublic] = Field(default_factory=list)
+    missing_ids: list[str] = Field(default_factory=list)
+
+
 class KnowledgePoint(Model):
     id: Identifier
     name: str
@@ -679,7 +692,18 @@ class _QuizFields(Model):
     )
     assistance_used: bool = False
     hint_text: str | None = None
+    hints_given: list[str] = Field(default_factory=list)
+    max_hints: int = Field(default=3, ge=1, le=3)
     user_answer: str | None = None
+
+    @model_validator(mode="after")
+    def sync_hint_history(self):
+        if self.assistance_used:
+            if self.hints_given:
+                self.hint_text = self.hints_given[-1]
+            elif self.hint_text:  # V8 stored just one hint.
+                self.hints_given = [self.hint_text]
+        return self
 
 
 class QuizCardPublic(_QuizFields):
@@ -730,6 +754,7 @@ class QuizContract(_QuizFields):
         data = self.model_dump(include=set(fields))
         if not self.assistance_used:
             data["hint_text"] = None
+            data["hints_given"] = []
         return QuizCardPublic(**data)
 
 
@@ -831,9 +856,18 @@ class BranchPublic(Model):
         return self
 
 
+class FeynmanPersonaPayload(Model):
+    persona_name: Identifier = Field(max_length=24)
+    stance: Identifier = Field(max_length=48)
+    confused_statement: Identifier = Field(max_length=320)
+    guiding_prompt: Identifier = Field(max_length=160)
+
+
 class ContentBlockEnvelope(Model):
     block_id: Identifier
-    type: Literal["quiz_card", "step_svg", "interactive_widget", "feynman_diff"]
+    type: Literal[
+        "quiz_card", "step_svg", "interactive_widget", "feynman_diff", "feynman_persona"
+    ]
     schema_version: Literal[1] = 1
     payload: dict[str, object]
 
@@ -846,6 +880,7 @@ class ContentBlockEnvelope(Model):
             "step_svg": StepSvgPayload,
             "interactive_widget": InteractiveWidgetPayload,
             "feynman_diff": FeynmanDiffPayload,
+            "feynman_persona": FeynmanPersonaPayload,
         }[self.type]
         payload = schema.model_validate(self.payload)
         if isinstance(payload, StepSvgPayload):
@@ -893,6 +928,7 @@ class PublicDecisionSummary(_DecisionFields):
 
 
 class ChatMessagePublic(Model):
+    source_chunk_ids: list[Identifier] = Field(default_factory=list)
     id: Identifier
     turn_id: str | None
     thread_id: str

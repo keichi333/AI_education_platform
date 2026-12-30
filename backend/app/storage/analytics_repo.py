@@ -37,6 +37,7 @@ _EVENTS = frozenset(
         "remediation_pushed",
         "remediation_popped",
         "hint_used",
+        "hint_escalated",
         "retell_peeked",
         "clarification",
         "claim_understood",

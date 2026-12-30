@@ -167,12 +167,18 @@ def align_plan(
         )
         if claim:
             reason = "用一次简短检验确认理解。" if action in checks else None
-            return Alignment(action, none, mode, rationale=reason)
+            return Alignment(
+                action,
+                none,
+                mode,
+                "学生自称理解但尚未经过独立检验，严禁夸赞其「已经掌握」，请温和自然地发起本轮简短检验确认理解。",
+                rationale=reason,
+            )
         return Alignment(
             action,
             none,
             mode,
-            "先肯定学生的信心，说明通过简短检验达到掌握标准即可进入下一节，也可点击「暂缓跳过」。随后执行本轮检验。",
+            "学生希望推进但尚未达到掌握标准，严禁迎合或夸赞其「已经掌握」，平静说明通过简短检验即可进入下一节，也可点击「暂缓跳过」。随后执行本轮检验。",
             "先快速验证理解，达标即可推进。",
         )
 

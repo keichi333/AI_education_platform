@@ -63,9 +63,12 @@ async def test_v7_legacy_choice(monkeypatch):
         )
         before = dict((await db.execute_fetchall("SELECT * FROM quiz_interactions"))[0])
         for _ in range(2):
-            assert await migrations.run_migrations(db) == 8
+            assert await migrations.run_migrations(db) == 9
         after = dict((await db.execute_fetchall("SELECT * FROM quiz_interactions"))[0])
-        assert after == before | {"distractor_misconceptions_json": "{}"}
+        assert after == before | {
+            "distractor_misconceptions_json": "{}",
+            "hints_given_json": "[]",
+        }
         quiz = (await read_quiz(db, "old")).quiz
         assert not quiz.distractor_misconceptions
         grade = deterministic_grade(quiz, "B")

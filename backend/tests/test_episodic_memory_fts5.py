@@ -67,7 +67,7 @@ async def test_migrate_v6(monkeypatch):
         await save(CourseRepository(":memory:", conn), chain())
         before = await conn.execute_fetchall("SELECT * FROM sessions")
         for _ in range(2):
-            assert await migrations.run_migrations(conn) == 8
+            assert await migrations.run_migrations(conn) == 9
         assert before and before == await conn.execute_fetchall(
             "SELECT * FROM sessions"
         )

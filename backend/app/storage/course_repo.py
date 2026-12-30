@@ -16,6 +16,8 @@ from app.domain.dag import (
 from app.domain.learner_model import build_learner_diagnostics, propagate_dag_priors
 from app.domain.models import (
     Course,
+    CourseChunkPublic,
+    CourseChunksResponse,
     CoursePublic,
     EvidenceType,
     KPState,
@@ -210,7 +212,8 @@ async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
         conn,
         """SELECT id AS quiz_id,kp_id,message_id,assessment_kind,question_type,
         prompt_md,options_json,status,assistance_used,
-        CASE WHEN assistance_used=1 THEN hint_text END AS hint_text,user_answer
+        CASE WHEN assistance_used=1 THEN hint_text END AS hint_text,
+        CASE WHEN assistance_used=1 THEN hints_given_json ELSE '[]' END AS hints_given_json,user_answer
         FROM quiz_interactions WHERE session_id=? AND thread_id='main'
         AND status IN ('awaiting_input','grading')""",
         session_id,
@@ -219,6 +222,7 @@ async def _active_quiz(conn, session_id: str) -> QuizCardPublic | None:
         return None
     data = dict(row)
     data["options"] = json.loads(data.pop("options_json"))
+    data["hints_given"] = json.loads(data.pop("hints_given_json"))
     return QuizCardPublic(**data)
 
 
@@ -391,6 +395,32 @@ class CourseRepository:
                 )
             )
         return summaries
+
+    async def get_course_chunks(
+        self, course_id: str, chunk_ids: list[str]
+    ) -> CourseChunksResponse:
+        async with self.db.connection() as conn:
+            row = await fetch_one(
+                conn, "SELECT chunks_json FROM courses WHERE id=?", course_id
+            )
+        if row is None:
+            raise MissingPath("课程不存在")
+        by_id = {chunk["chunk_id"]: chunk for chunk in json.loads(row["chunks_json"])}
+        result = CourseChunksResponse(course_id=course_id)
+        for key in dict.fromkeys(chunk_ids):
+            chunk = by_id.get(key)
+            if chunk is None:
+                result.missing_ids.append(key)
+            else:
+                result.chunks.append(
+                    CourseChunkPublic(
+                        chunk_id=key,
+                        page_or_section=chunk["page_or_section"],
+                        heading=chunk["heading"],
+                        text=chunk["text"][:2000],
+                    )
+                )
+        return result
 
     async def get_path(self, path_id: str) -> PathSnapshot:
         async with self.db.read() as conn:

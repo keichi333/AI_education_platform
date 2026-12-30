@@ -215,12 +215,18 @@ async def test_execution_guidance(env, intent, count, action, phrase):
         assert not {"messages", "source_chunks", "last_feedback"} & context.keys()
         assert context["knowledge_point"].keys() == {"name"}
         assert "本轮最新请求" not in str(context)
-    assert len(env.fake.json_calls) == 1
+    if action == A.FEYNMAN_RETELL:
+        assert len(env.fake.json_calls) == 2
+        assert env.fake.json_calls[-1]["messages"][0]["content"] == prompts.FEYNMAN_PERSONA_SYSTEM
+    else:
+        assert len(env.fake.json_calls) == 1
     assert read(env, "SELECT active_kp_id FROM sessions") == [("kp_1",)]
     assert not read(
         env, "SELECT 1 FROM kp_states WHERE mastery_score>0 OR qualitative_verified=1"
     )
-    assert all(k not in ("quiz_card", "block_start") for k, _ in events)
+    assert all(k != "quiz_card" for k, _ in events)
+    starts = [data["block_type"] for k, data in events if k == "block_start"]
+    assert starts == (["feynman_persona"] if action == A.FEYNMAN_RETELL else [])
 
 
 async def test_mastered_advance_applies_to_path(env):

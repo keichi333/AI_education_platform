@@ -73,6 +73,7 @@ async def read_quiz(conn: Connection, quiz_id: str) -> Interaction:
         **fields,
         quiz_id=quiz_id,
         options=json.loads(row["options_json"]),
+        hints_given=json.loads(row["hints_given_json"] or "[]"),
         distractor_misconceptions=json.loads(
             row["distractor_misconceptions_json"] or "{}"
         ),
@@ -123,8 +124,8 @@ async def insert_quiz(
         """INSERT INTO quiz_interactions(id,session_id,thread_id,path_id,kp_id,turn_id,
         message_id,assessment_kind,question_type,prompt_md,options_json,expected_answer,
         accepted_answers_json,rubric,rubric_criteria_json,criteria_results_json,
-        distractor_misconceptions_json,explanation,hint_text,assistance_used,created_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        distractor_misconceptions_json,explanation,hint_text,hints_given_json,assistance_used,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             contract.quiz_id,
             session_id,
@@ -155,6 +156,7 @@ async def insert_quiz(
             ),
             contract.explanation,
             contract.hint_text,
+            json.dumps(contract.hints_given, ensure_ascii=False),
             contract.assistance_used,
             datetime.now(UTC).isoformat(),
         ),
@@ -168,16 +170,28 @@ async def set_session_state(conn: Connection, session_id: str, state: str) -> No
     )
 
 
-async def record_hint(conn: Connection, item: Interaction, hint: str | None) -> None:
+async def record_hint(
+    conn: Connection, item: Interaction, hint: str | None
+) -> list[str]:
+    quiz = item.quiz
+    given = list(quiz.hints_given) if quiz.assistance_used else []
+    if hint:
+        given.append(hint)
     await conn.execute(
-        """UPDATE quiz_interactions SET assistance_used=1,hint_text=COALESCE(?,hint_text)
-                        WHERE id=?""",
-        (hint, item.quiz.quiz_id),
+        """UPDATE quiz_interactions SET assistance_used=1,hint_text=COALESCE(?,hint_text),
+           hints_given_json=? WHERE id=?""",
+        (hint, json.dumps(given, ensure_ascii=False), quiz.quiz_id),
     )
-    if not item.quiz.assistance_used:
+    level = len(given) or 1
+    if not quiz.assistance_used or (hint and level >= 2):
+        event = "hint_used" if level == 1 else "hint_escalated"
         await insert_evidence(
-            conn, item.evidence(EvidenceType.BEHAVIOR_SIGNAL, {"event": "hint_used"})
+            conn,
+            item.evidence(
+                EvidenceType.BEHAVIOR_SIGNAL, {"event": event, "hint_level": level}
+            ),
         )
+    return given
 
 
 class QuizRepository:
@@ -285,13 +299,21 @@ class QuizRepository:
                 )
 
     async def mark_hint_used(self, quiz_id: str, hint_text: str) -> str:
+        return (await self.append_hint(quiz_id, hint_text, expected_level=1))[-1]
+
+    async def append_hint(
+        self, quiz_id: str, hint_text: str, *, expected_level: int
+    ) -> list[str]:
         if not hint_text.strip():
             raise ValueError("Empty hint")
         async with self.db.write() as conn:
             item = await read_quiz(conn, quiz_id)
-            if item.quiz.assistance_used and item.quiz.hint_text:
-                return item.quiz.hint_text
-            if item.quiz.status != "awaiting_input":
+            quiz = item.quiz
+            given = quiz.hints_given if quiz.assistance_used else []
+            if 1 <= expected_level <= len(given):
+                return given
+            if quiz.status != "awaiting_input":
                 raise QuizConflict("该题已提交，无法再使用提示")
-            await record_hint(conn, item, hint_text)
-            return hint_text
+            if expected_level != len(given) + 1 or expected_level > quiz.max_hints:
+                raise QuizConflict("请按顺序逐级获取提示")
+            return await record_hint(conn, item, hint_text)

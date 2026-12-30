@@ -5,7 +5,7 @@ from pathlib import Path
 from time import monotonic
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from openai import OpenAIError
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
@@ -14,6 +14,7 @@ from app.config import BACKEND
 from app.domain.models import (
     CommitPathRequest,
     Course,
+    CourseChunksResponse,
     Identifier,
     LearnerLevel,
     LearnerProfile,
@@ -118,6 +119,29 @@ async def _source(request: Request) -> tuple[IngestRequest, str, bytes]:
 @router.get("")
 async def list_courses(request: Request) -> list[CourseSummary]:
     return await request.app.state.course_repo.list_courses()
+
+
+@router.get("/{course_id}/chunks")
+async def get_course_chunks(
+    course_id: str,
+    request: Request,
+    ids: str = Query(..., description="逗号分隔的切片 ID，单次最多 10 个"),
+) -> CourseChunksResponse:
+    # Some clients repeat the parameter. Count all groups, preserving request order.
+    groups = request.query_params.getlist("ids") or [ids]
+    unique_ids = list(
+        dict.fromkeys(
+            part.strip()
+            for group in groups
+            for part in group.split(",")
+            if part.strip()
+        )
+    )
+    if not unique_ids:
+        raise ValueError("请提供至少一个原文切片 ID")
+    if len(unique_ids) > 10:
+        raise ValueError("单次最多查询 10 个原文切片")
+    return await request.app.state.course_repo.get_course_chunks(course_id, unique_ids)
 
 
 async def _prepare(

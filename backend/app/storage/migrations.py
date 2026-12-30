@@ -20,6 +20,7 @@ _MIGRATIONS = (
     "006_phase4_memory_and_profiles.sql",
     "007_memory_fts5.sql",
     "008_phase5_distractor_misconceptions.sql",
+    "009_phase5_progressive_hints.sql",
 )
 
 

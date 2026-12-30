@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from app.domain.remediation import RemediationConflict, push_remediation_frame
 from app.engine import executor, planner, prompts
 from app.engine.evaluator import Evaluator, _safe_hint
 from app.engine.feynman_diagram import generate_feynman_diff
+from app.engine.feynman_persona import generate_feynman_persona
 from app.engine.llm_client import LLMClient, StructuredOutputError
 from app.engine.visual_generator import generate_visual
 from app.memory.service import MemoryService
@@ -97,9 +99,14 @@ def _diagnosis_prefix(turn: Turn, messages) -> str:
         # POP_QUIZ and terminal states have no streamed model text.
         turn.text = (diagnosis + "\n\n" + turn.text).strip()
         return ""
-    messages[0]["content"] += (
-        "\n复述诊断将由系统在正文前展示，请直接衔接下一步，不要重复诊断。"
-    )
+    if turn.mode == "teach" and turn.decision.action == A.FEYNMAN_RETELL:
+        # The next streamed action supplies the question. Keep the stored review intact.
+        diagnosis = re.sub(
+            r"([。！？；])\s*请你?(?:先|再|重新)?(?:用自己的话)?"
+            r"(?:说明|解释|复述|讲述|讲一遍|想想|想清楚|说说)[^。！？；\n]*[。！？]?$",
+            lambda match: "。" if match[1] == "；" else match[1],
+            diagnosis,
+        )
     return diagnosis + "\n\n"
 
 
@@ -348,6 +355,7 @@ class TeachingOrchestrator:
             context,
             mode=turn.mode,
             override_guidance=turn.override_guidance,
+            diagnosis_shown=turn.retell_grade is not None,
         )
         if action != A.POP_QUIZ:
             return kp, messages, None, context
@@ -375,6 +383,7 @@ class TeachingOrchestrator:
                             context,
                             mode=turn.mode,
                             override_guidance=turn.override_guidance,
+                            diagnosis_shown=turn.retell_grade is not None,
                         ),
                         None,
                         context,
@@ -415,6 +424,19 @@ class TeachingOrchestrator:
             else:
                 kp, messages, quiz, context = await self._prepare(
                     turn, client, content, action_hint
+                )
+                sources = (
+                    kp.source_chunk_ids
+                    if kp
+                    else context["knowledge_point"]["source_chunk_ids"]
+                )
+                turn.source_chunk_ids = turn_repo._message_source_chunk_ids(
+                    "assistant",
+                    thread_id,
+                    turn.kp_id,
+                    turn.decision,
+                    {turn.kp_id: sources},
+                    mode=turn.mode,
                 )
             decision = turn.decision.model_dump(mode="json")
             yield OrchestratorEvent(
@@ -461,10 +483,16 @@ class TeachingOrchestrator:
                             turn.message_id,
                         )
                 mode = turn.decision.visual_mode
-                if turn.mode != "redirect" and (
-                    turn.retell_grade or (quiz is None and mode != VisualMode.NONE)
+                block_type = None
+                if turn.retell_grade:
+                    block_type = "feynman_diff"
+                elif turn.mode == "teach" and turn.decision.action == A.FEYNMAN_RETELL:
+                    block_type = "feynman_persona"
+                elif (
+                    turn.mode != "redirect" and quiz is None and mode != VisualMode.NONE
                 ):
-                    block_type = "feynman_diff" if turn.retell_grade else mode.value
+                    block_type = mode.value
+                if block_type:
                     turn.phase = "persist"
                     await turn_repo.checkpoint(self.db, turn)
                     turn.phase = "execute"
@@ -483,6 +511,18 @@ class TeachingOrchestrator:
                                 content,
                                 turn.retell_grade,
                             )
+                        elif block_type == "feynman_persona":
+                            persona = await generate_feynman_persona(
+                                client,
+                                block_id,
+                                kp,
+                                context["source_chunks"],
+                                context["kp_state"]["active_misconceptions"],
+                            )
+                            if quiz is not None:
+                                peer = persona.payload
+                                quiz.prompt_md += f"\n\n【同伴困惑】{peer['persona_name']}：{peer['confused_statement']}"
+                            turn.visual = persona
                         else:
                             turn.visual = await generate_visual(
                                 client,
@@ -492,7 +532,19 @@ class TeachingOrchestrator:
                                 turn.text,
                                 content if intent == "message" else None,
                             )
-                    except (ValueError, OpenAIError, OSError, RuntimeError) as exc:
+                    except (
+                        ValueError,
+                        OpenAIError,
+                        OSError,
+                        RuntimeError,
+                        LookupError,
+                        AssertionError,
+                    ) as exc:
+                        if (
+                            isinstance(exc, (LookupError, AssertionError))
+                            and block_type != "feynman_persona"
+                        ):
+                            raise
                         # The optional visual must never discard a completed explanation.
                         logger.warning(
                             "Visual %s omitted for turn %s (%s)",
@@ -526,7 +578,13 @@ class TeachingOrchestrator:
             if state is not None:
                 yield OrchestratorEvent("state_update", state)
             yield OrchestratorEvent(
-                "done", {**ids, "persisted": True, "decision": decision}
+                "done",
+                {
+                    **ids,
+                    "persisted": True,
+                    "decision": decision,
+                    "source_chunk_ids": turn.source_chunk_ids,
+                },
             )
         except (asyncio.CancelledError, GeneratorExit):
             await asyncio.shield(turn_repo.interrupt(self.db, turn, "aborted"))

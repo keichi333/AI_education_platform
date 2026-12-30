@@ -54,7 +54,7 @@ async def test_upgrade_existing_database(monkeypatch):
             assert await migrations.run_migrations(db) == 1
         baseline = await db.execute_fetchall("SELECT * FROM schema_migrations")
         for _ in range(2):
-            assert await migrations.run_migrations(db) == 8
+            assert await migrations.run_migrations(db) == 9
         assert baseline == await db.execute_fetchall(
             "SELECT * FROM schema_migrations WHERE version=1"
         )

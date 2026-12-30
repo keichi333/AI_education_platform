@@ -168,7 +168,7 @@ async def test_shortcut_intent_audit(env, action, content, expected):
     if action == A.POP_QUIZ:
         env.fake.json_outputs = [choice_quiz()]
     await turn(env, action, content)
-    assert len(env.fake.json_calls) == (1 if action == A.POP_QUIZ else 0)
+    assert len(env.fake.json_calls) == int(action in (A.POP_QUIZ, A.FEYNMAN_RETELL))
     intents = ["continue_lesson", expected]
     assert sql(
         env,
@@ -241,7 +241,7 @@ async def test_mixed_session(env, monkeypatch):
     assert body["summary"] == {
         "total_turns": 8,
         "completed_turns": 8,
-        "total_llm_calls": 14,
+        "total_llm_calls": 15,
         "total_retries": 1,
         "median_first_token_ms": 25,
         "median_duration_ms": 450,

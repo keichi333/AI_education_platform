@@ -48,8 +48,8 @@ async def test_upgrade_v3(monkeypatch):
             """UPDATE kp_states SET retention_json='{"desired_retention":0.94}'"""
         )
         before = await db.execute_fetchall("SELECT * FROM kp_states ORDER BY kp_id")
-        assert await migrations.run_migrations(db) == 8
-        assert await migrations.run_migrations(db) == 8
+        assert await migrations.run_migrations(db) == 9
+        assert await migrations.run_migrations(db) == 9
         after = await db.execute_fetchall("SELECT * FROM kp_states ORDER BY kp_id")
         assert [dict(r) for r in after] == [
             dict(r) | {"cognitive_json": "{}"} for r in before

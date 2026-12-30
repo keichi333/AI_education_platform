@@ -54,6 +54,49 @@ class SessionMessagesSnapshot(Model):
     all_remaining_deferred: bool
 
 
+_CITABLE_ACTIONS = (A.EXPLAIN_CONCEPT, A.REMEDIATE_PREREQ)
+
+
+def _source_map(path):
+    return {
+        kp.id: kp.source_chunk_ids
+        for module in path.modules
+        for kp in module.knowledge_points
+    }
+
+
+def _message_source_chunk_ids(
+    role: str,
+    thread_id: str,
+    kp_id: str | None,
+    decision: PublicDecisionSummary | None,
+    kp_chunk_map: dict[str, list[str]],
+    *,
+    mode: str | None = None,
+) -> list[str]:
+    if role != "assistant" or not kp_id or kp_id not in kp_chunk_map:
+        return []
+    if thread_id == "main" and (
+        mode in ("redirect", "clarify")
+        or decision is None
+        or decision.action not in _CITABLE_ACTIONS
+    ):
+        return []
+    return list(dict.fromkeys(kp_chunk_map[kp_id]))
+
+
+async def _non_teaching_modes(conn, session_id, turn_id=None):
+    # Clarification and redirection share the explanation action but give no source access.
+    rows = await conn.execute_fetchall(
+        """SELECT turn_id, CASE WHEN json_valid(payload_json)
+           THEN json_extract(payload_json,'$.mode') END AS turn_mode
+           FROM learning_evidence WHERE session_id=? AND evidence_type='intervention_log'
+           AND (? IS NULL OR turn_id=?) AND turn_mode IN ('redirect','clarify')""",
+        (session_id, turn_id, turn_id),
+    )
+    return {row["turn_id"]: row["turn_mode"] for row in rows}
+
+
 async def load_session_messages(
     db: Database, session_id: str, thread_id: str = "main"
 ) -> SessionMessagesSnapshot:
@@ -87,6 +130,10 @@ async def load_session_messages(
             FROM messages WHERE session_id=? AND thread_id=?
             ORDER BY seq_no ASC""",
             (session_id, thread_id),
+        )
+        kp_chunk_map = _source_map(data.path)
+        modes = (
+            await _non_teaching_modes(conn, session_id) if thread_id == "main" else {}
         )
         messages: list[ChatMessagePublic] = []
         for row in rows:
@@ -126,6 +173,16 @@ async def load_session_messages(
                     content_md=row["content_md"],
                     blocks=blocks,
                     decision=decision,
+                    source_chunk_ids=_message_source_chunk_ids(
+                        row["role"],
+                        thread_id,
+                        row["kp_id"],
+                        decision,
+                        kp_chunk_map,
+                        mode=modes.get(row["turn_id"]),
+                    )
+                    if row["status"] == "completed"
+                    else [],
                     created_at=row["created_at"],
                 )
             )
@@ -157,6 +214,7 @@ class Turn:
     kp_id: str = ""
     original_state: str = "idle"
     assistant_seq: int = 0
+    source_chunk_ids: list[str] = field(default_factory=list)
     profile: LearnerProfile = field(default_factory=LearnerProfile)
     pending: QuizContract | None = None
     decision: PublicDecisionSummary | None = None
@@ -191,8 +249,7 @@ async def _pending(conn, turn):
     return (await read_quiz(conn, row["id"])).quiz if row else None
 
 
-async def _state(conn, turn, completed_at):
-    data = await load_path(conn, turn.path_id, turn.session_id)
+def _state(data, turn, completed_at):
     # The same completed turn must replay the same retention clock.
     at = datetime.fromisoformat(completed_at) if completed_at else None
     result = data.selection(at).model_dump(mode="json", exclude={"session", "path_id"})
@@ -218,16 +275,48 @@ async def _replay(conn, turn, row):
     )
     turn.text = saved["content_md"]
     for block in json.loads(saved["blocks_json"]):
-        if block["type"] in ("step_svg", "interactive_widget", "feynman_diff"):
+        if block["type"] in (
+            "step_svg",
+            "interactive_widget",
+            "feynman_diff",
+            "feynman_persona",
+        ):
             turn.visual = ContentBlockEnvelope.model_validate(block)
             break
     if turn.thread_id != "main":
+        point = await fetch_one(
+            conn,
+            """SELECT json_extract(k.value,'$.source_chunk_ids') FROM mastery_paths p,
+               json_each(p.modules_json) m,json_each(m.value,'$.knowledge_points') k
+               WHERE p.id=? AND json_extract(k.value,'$.id')=?""",
+            turn.path_id,
+            turn.kp_id,
+        )
+        turn.source_chunk_ids = _message_source_chunk_ids(
+            "assistant",
+            turn.thread_id,
+            turn.kp_id,
+            turn.decision,
+            {turn.kp_id: json.loads(point[0])} if point else {},
+        )
         return None, None
+    # Reuse the path required for state_update. Never bind an old message to the current KP.
+    data = await load_path(conn, turn.path_id, turn.session_id)
+    if turn.decision.action in _CITABLE_ACTIONS:
+        modes = await _non_teaching_modes(conn, turn.session_id, turn.id)
+        turn.source_chunk_ids = _message_source_chunk_ids(
+            "assistant",
+            turn.thread_id,
+            turn.kp_id,
+            turn.decision,
+            _source_map(data.path),
+            mode=modes.get(turn.id),
+        )
     card = await fetch_one(
         conn, "SELECT id FROM quiz_interactions WHERE turn_id=?", turn.id
     )
     quiz = (await read_quiz(conn, card["id"])).quiz if card else None
-    return quiz, await _state(conn, turn, row["completed_at"])
+    return quiz, _state(data, turn, row["completed_at"])
 
 
 async def begin(db: Database, turn: Turn, content: str | None):
@@ -598,4 +687,6 @@ async def complete(db: Database, turn: Turn, quiz: QuizContract | None):
             else ("completed" if data.selection().course_completed else "idle")
         )
         await set_session_state(conn, turn.session_id, state)
-        return await _state(conn, turn, completed_at)
+        return _state(
+            await load_path(conn, turn.path_id, turn.session_id), turn, completed_at
+        )

@@ -40,7 +40,7 @@ async def test_upgrade_v5(monkeypatch):
         await save(repo, chain())
         before = dict((await conn.execute_fetchall("SELECT * FROM sessions"))[0])
         for _ in range(2):
-            assert await migrations.run_migrations(conn) == 8
+            assert await migrations.run_migrations(conn) == 9
         assert (
             dict((await conn.execute_fetchall("SELECT * FROM sessions"))[0]) == before
         )

@@ -154,6 +154,7 @@ def execution_messages(
     *,
     mode: str = "teach",
     override_guidance: str | None = None,
+    diagnosis_shown: bool = False,
 ):
     if decision.action not in constraints.allowed_actions:
         raise ValueError("Action outside guardrail")
@@ -161,6 +162,22 @@ def execution_messages(
         "clarify": prompts.CLARIFY,
         "redirect": prompts.REDIRECT,
     }.get(mode, prompts.ACTIONS[decision.action])
+    if diagnosis_shown:
+        instruction += (
+            "\n系统已在正文前展示本次复述诊断。不要重述学生观点、复判、致谢或夸赞。"
+            "直接接续下一步，避免重复 last_feedback 中已讲过的内容。"
+        )
+        if decision.action == A.FEYNMAN_RETELL:
+            instruction += (
+                "只用一句追问让学生自己补上缺失的因果环节，不再解释错因或给出答案。"
+            )
+        elif decision.action == A.EXPLAIN_CONCEPT:
+            instruction += "用两三句直接展示一个新的例子、边界条件或验证方法，不加标题和前情回顾，不把拓展说成学生答错或遗漏。"
+    elif mode == "teach" and (context.get("last_feedback") or {}).get("verdict") in (
+        "incorrect",
+        "partial",
+    ):
+        instruction += "\n学生上一轮作答存在错误或遗漏，严禁空洞夸赞或附和错误前提，须温和而明确地直指具体偏差后再引导。"
     if profile.micro_plan:
         instruction += "\nmicro_plan 仅供参考，只执行本轮指定动作，遵守 mandatory_guidance，不提前执行后续步骤。"
     if decision.visual_mode != VisualMode.NONE:
@@ -172,6 +189,21 @@ def execution_messages(
         instruction += "\n" + override_guidance
         if decision.action == A.POP_QUIZ:
             instruction += "\n过渡语只放在 prompt_md 开头，仍只输出规定的 JSON。"
+    if mode == "teach" and decision.action == A.FEYNMAN_RETELL:
+        # A recall prompt needs the topic and latest learner input, not prior worked solutions.
+        point = context.get("knowledge_point", {})
+        # A reviewed answer is already represented by last_feedback. Re-sending the
+        # student's claim can trigger a second correction instead of a follow-up.
+        recent = [] if diagnosis_shown else context.get("messages", [])
+        if recent and recent[-1]["role"] == "user":
+            instruction += "若学生主动坚持错误前提，先用一句话指出该前提不成立，保留理由让学生推导。"
+        context = {
+            "knowledge_point": {
+                k: point[k] for k in ("id", "name", "type", "summary") if k in point
+            },
+            "messages": [m for m in recent[-1:] if m["role"] == "user"],
+            "last_feedback": context.get("last_feedback"),
+        }
     payload = {
         **context,
         **profile.model_dump(mode="json"),

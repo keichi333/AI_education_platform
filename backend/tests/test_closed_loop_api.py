@@ -570,6 +570,10 @@ async def test_scenario_06_hint_persists_and_blocks_independent_mastery():
         assert hint_res.json() == {
             "quiz_id": quiz_id,
             "hint_text": "先把常数项移到等号右侧。",
+            "hint_level": 1,
+            "hints_given": ["先把常数项移到等号右侧。"],
+            "max_hints": 3,
+            "has_more_hints": True,
             "assistance_used": True,
         }
         # Repeat /hint is idempotent without calling LLM again.
