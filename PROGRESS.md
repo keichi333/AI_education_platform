@@ -6,8 +6,8 @@
 
 ## 1. 当前项目状态快照
 
-- **当前阶段**：`Phase 5 后端收官三连打包待派发：M5-01A / M5-02A / M5-03A 已全部验收提交（后端 689/689 全绿）；已完成剩余全部 3 张纯后端工单（M5-04A 三阶提示+反迎合、M5-05A 受控原文溯源、M5-06A 费曼可教代理）的架构细化与签发，打包交付后端 Codex 连续执行，完成后统一审核实测再启动前端三连（M5-04B/05B/06B）。`
-- **最后更新**：`2026-12-29`
+- **当前阶段**：`Phase 5 全部 6 个模块后端（M5-01A 至 M5-06A）已 100% 验收提交（后端 743/743 全绿）；已打包签发 Phase 5 前端收官三连工单（M5-04B 三阶提示 + M5-05B 原文溯源 + M5-06B 费曼同伴卡片 + FSRS-6 标签同步）待派发。`
+- **最后更新**：`2026-12-30`
 - **负责人决策与 RFC 裁决记录（已冻结）**：
   1. **教材与动态生成**：严禁预制任何路径或交互实验；必须由 Agent 根据任意输入教材动态拆解与生成。
   2. **底层 LLM**：默认 `deepseek-flash`，低延迟环节显式关闭思考模式（`extra_body={"thinking": {"type": "disabled"}}`），统一单次纠错重试与安全降级。
@@ -88,12 +88,10 @@
 | `M5-01A` | 模块 03 学生建模（纯后端）：FSRS-6（21 参数 $w_{20}$/$w_{19}$）+ DAG 先修先验传递 | Codex | [M5-01A](docs/tasks/M5-01A-backend-fsrs6-and-dag-prior-propagation.md) | `[x]` 已验收 |
 | `M5-02A` | 模块 02 学习记忆（纯后端）：迁移 `007` 本地 Embedding 语义向量（`bge-small-zh-v1.5`）+ SQLite `FTS5` 混合情景召回 | Codex | [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) | `[x]` 已验收 |
 | `M5-03A` | 模块 06 学习评价（纯后端）：错因驱动选择题干扰项（私有 `DistractorDiagnosis` + 0ms 确定性诊断入库回流） | Codex | [M5-03A](docs/tasks/M5-03A-backend-misconception-driven-distractors.md) | `[x]` 已验收 |
-| `M5-04A` | 模块 04 教学规划（后端）：迁移 `009` 三阶渐进提示阶梯（1/3→2/3→3/3 顺序幂等不泄底）+ 反迎合护栏 | Codex | [M5-04A](docs/tasks/M5-04A-backend-progressive-hints-and-anti-sycophancy.md) | `[ ]` 待派发（后端三连 1/3） |
-| `M5-05A` | 模块 01 教材与路径（后端）：零迁移受控原文切片接口 `/courses/{id}/chunks?ids=...` + 防作弊消息级 `source_chunk_ids` | Codex | [M5-05A](docs/tasks/M5-05A-backend-source-chunk-citations.md) | `[ ]` 待派发（后端三连 2/3） |
-| `M5-06A` | 模块 05 教学执行（后端）：零迁移费曼「小迷糊同伴」可教代理 `feynman_persona` 块 + 无损降级 | Codex | [M5-06A](docs/tasks/M5-06A-backend-feynman-teachable-agent.md) | `[ ]` 待派发（后端三连 3/3） |
-| `M5-04B` | 模块 04 教学规划（前端）：复用 `QuizCard` 提示按钮展示 `1/3→3/3` 累积提示阶梯（待后端三连验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
-| `M5-05B` | 模块 01 教材与路径（前端）：知识点与讲解卡极轻 `[原文]` 角标 + 纯冷白溯源浮窗（待后端三连验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
-| `M5-06B` | 模块 05 教学执行（前端）：轻盈纯色 `FeynmanPersonaCard` 同伴挑战卡片与全栈验收（待后端三连验收后签发） | Codex | 待签发 | `[ ]` 待规划 |
+| `M5-04A` | 模块 04 教学规划（后端）：迁移 `009` 三阶渐进提示阶梯（1/3→2/3→3/3 顺序幂等不泄底）+ 反迎合护栏 | Codex | [M5-04A](docs/tasks/M5-04A-backend-progressive-hints-and-anti-sycophancy.md) | `[x]` 已验收 |
+| `M5-05A` | 模块 01 教材与路径（后端）：零迁移受控原文切片接口 `/courses/{id}/chunks?ids=...` + 防作弊消息级 `source_chunk_ids` | Codex | [M5-05A](docs/tasks/M5-05A-backend-source-chunk-citations.md) | `[x]` 已验收 |
+| `M5-06A` | 模块 05 教学执行（后端）：零迁移费曼「小迷糊同伴」可教代理 `feynman_persona` 块 + 无损降级 | Codex | [M5-06A](docs/tasks/M5-06A-backend-feynman-teachable-agent.md) | `[x]` 已验收（Phase 5 后端收官） |
+| `M5-04B/05B/06B` | Phase 5 前端收官三连打包：三阶提示阶梯 + `[原文]` 溯源浮窗 + `FeynmanPersonaCard` + `FSRS-6` 标签同步 | Codex | [M5-FE-PACK](docs/tasks/M5-04B-05B-06B-frontend-phase5-polish-pack.md) | `[ ]` 待派发（前端三连打包） |
 
 ---
 
@@ -190,6 +188,7 @@
 - **2026-12-29 (`M5-02A` 初版 Review → R1 语义向量升级)**：审核后端 Codex 交付的纯 FTS5 初版，实测发现连续无空格中文长句（如课程标题或学生自然语言提问）被整体括入双引号导致 FTS5 召回为空。经与负责人确认，将 [docs/architecture-v5.md](docs/architecture-v5.md) 第 3 节与 [M5-02A](docs/tasks/M5-02A-backend-sqlite-fts5-episodic-memory.md) 升级为 R1 方案：引入轻量 `fastembed`（ONNX Runtime，默认 `BAAI/bge-small-zh-v1.5`）在 SQLite 事务外计算 `float32 BLOB` 语义向量并做余弦召回，同时修复 FTS5 中文滑动 3 字 trigram 作为字面加分与离线兜底；待后端 Codex 按 R1 返工交付后统一验收提交。
 - **2026-12-29 (`M5-02A` R1 语义向量升级验收通过)**：独立 Review 全部新增/修改后端文件（含 `embeddings.py`、`007_memory_fts5.sql`、`memory_repo.py`、`memory/service.py`、`evaluator.py`、`branch_repo.py`、`profile_repo.py`、`orchestrator.py`、`prompts.py`、`config.py`、`main.py` 及 45 项 `test_episodic_memory_fts5.py` 测试），复跑 `uv run ruff check .` 零警告、`uv run pytest` **652/652 全绿**（沙盒无网零外网下载）。指挥官额外开展真实 `BAAI/bge-small-zh-v1.5`（512 维 ONNX）+ `deepseek-flash` 联合实测：热查询延迟 **`3.4–4.8ms`**、7 条批量 `20.1ms`（`2.9ms/条`）；跨学科零字面重合精准召回（化学配平 → 一元一次方程天平类比 `0.656`、网络三次确认 → TCP 打电话类比 `0.629`、自变量/因变量混淆 → 函数定义域/值域误解 `0.617`、无关问句 `0 hits`）；真实《质量守恒定律》首轮教学（`5.59s`）自然借用数学“天平”类比且零内部字段泄露、零虚假掌握（`stage=covered / mastery=0.0`），重置长期档案后 `memory_entries` 与 `memory_entries_fts` 同步归零。
 - **2026-12-30 (`M5-03A` 错因驱动选择题干扰项验收通过)**：独立 Review 全部 9 个修改源码文件、迁移 `008_phase5_distractor_misconceptions.sql` 与 37 项新增单测（[test_distractor_misconceptions.py](backend/tests/test_distractor_misconceptions.py)），复跑 `uv run ruff check .` 零警告、`uv run pytest` **689/689 全绿**。`QuizContract.distractor_misconceptions` 严守私有隔离（`to_public()` / `/messages` / `/hint` / `/export` 与 `_PRIVATE` 零泄露），`validate_quiz` 强制覆盖全部错误选项并拦截互抄与泄底，`deterministic_grade` 实现 0ms Tier-1 错因诊断，`memory/service.py` 顺手按 `detected_at` 倒序取最新 3 条活跃误解供 `quiz_targeting`。真实 `deepseek-flash` + `BAAI/bge-small-zh-v1.5` 实测：计算机网络/化学/生物多学科单选干扰项 **6/6 一次通过**（`1.86–3.39s`）；选错干扰项 `'B'` 端到端 **`30.2ms`（`LLM review calls = 0`）**，即时返回 `[structural]` 靶向纠偏、写入 `active_misconceptions` 与 512 维向量情景记忆，并驱动下轮 `quiz_targeting` 在 `2.46s` 内针对「第二次握手 `SYN-ACK`」生成全新情境变式题。
+- **2026-12-30 (`M5-04A / M5-05A / M5-06A` 后端收官三连统一验收通过)**：独立 Review 全部 15 个生产文件（含新增 `009_phase5_progressive_hints.sql` 与 `feynman_persona.py`）及 54 项新增单测（`test_progressive_hints_and_anti_sycophancy.py` / `test_source_chunk_citations.py` / `test_feynman_teachable_agent.py`），复跑 `uv run ruff check .` 零警告、`uv run pytest` **743/743 全绿**，零前端文件改动。真实 `deepseek-flash` 联合实测全部达标：`M5-05A` `EXPLAIN` 精确挂载 `source_chunk_ids`、`GET /courses/{id}/chunks` 受控返回切片且零 `raw_text`、`POP_QUIZ`/`FEYNMAN_RETELL` 严格留空防作弊；`M5-04A` 三阶渐进提示（`0.81s / 1.04s / 1.20s`）层次分明不泄底、跳阶 `409`、同阶幂等、3 阶受助答对仍仅推进 `practiced_assisted / mastery=0.0`，对抗质疑「两次握手就够了」温和坚守教材依据零迎合；`M5-06A` `3.35s` 动态生成初学同伴「小林」困惑卡片（重放一致），学生纠偏后 `10.00s` 无缝产出 `feynman_diff` 并肯定对同伴误解的纠正。至此 **Phase 5 全部 6 个模块后端 100% 收官**，签发前端收官三连打包工单 [M5-04B-05B-06B](docs/tasks/M5-04B-05B-06B-frontend-phase5-polish-pack.md)。
 
 ---
 
