@@ -267,9 +267,29 @@ export interface KPStatePublic {
   annotation: PathNodeAnnotation;
 }
 
+export interface CourseChunkPublic {
+  chunk_id: string;
+  page_or_section: string;
+  heading: string;
+  text: string;
+}
+
+export interface CourseChunksResponse {
+  course_id: string;
+  chunks: CourseChunkPublic[];
+  missing_ids: string[];
+}
+
+export interface FeynmanPersonaPayload {
+  persona_name: string;
+  stance: string;
+  confused_statement: string;
+  guiding_prompt: string;
+}
+
 export interface ContentBlockEnvelope {
   block_id: string;
-  type: "quiz_card" | "step_svg" | "interactive_widget" | "feynman_diff";
+  type: "quiz_card" | "step_svg" | "interactive_widget" | "feynman_diff" | "feynman_persona";
   schema_version: 1;
   payload: Record<string, unknown>;
 }
@@ -392,6 +412,8 @@ export interface QuizCardPublic {
   status: "awaiting_input" | "grading" | "graded" | "abandoned";
   assistance_used: boolean;
   hint_text: string | null;
+  hints_given?: string[];
+  max_hints?: number;
   user_answer: string | null;
   verdict: Verdict | null;
   error_type: ErrorType | null;
@@ -413,6 +435,7 @@ export interface PublicDecisionSummary {
 }
 
 export interface ChatMessagePublic {
+  source_chunk_ids?: string[];
   id: string;
   turn_id: string | null;
   thread_id: string;
@@ -539,6 +562,10 @@ export interface PathProgress {
 export interface QuizHint {
   quiz_id: string;
   hint_text: string;
+  hint_level: number;
+  max_hints: number;
+  hints_given: string[];
+  has_more_hints: boolean;
   assistance_used: true;
 }
 
@@ -566,7 +593,7 @@ interface EventPayloads {
   block_start: {
     message_id: string;
     block_id: string;
-    block_type: "step_svg" | "interactive_widget" | "feynman_diff";
+    block_type: "step_svg" | "interactive_widget" | "feynman_diff" | "feynman_persona";
   };
   content_block: { message_id: string; block: ContentBlockEnvelope };
   turn_started: { message_id: string; request_id: string; kp_id: string };
@@ -580,7 +607,7 @@ interface EventPayloads {
     current_kp_id: string | null;
     kp_states: KPStatePublic[];
   };
-  done: { message_id: string; persisted: true; decision: PublicDecisionSummary };
+  done: { message_id: string; persisted: true; decision: PublicDecisionSummary; source_chunk_ids?: string[] };
   error: {
     phase: "eval" | "plan" | "execute" | "persist";
     code: string;

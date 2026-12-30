@@ -82,14 +82,15 @@ it.each([{}, { criteria_results: [] }])("omits the checklist for historical grad
 });
 
 it("requests a server hint, locks a double submission, then continues without a user bubble", async () => {
-  vi.mocked(api.requestQuizHint).mockResolvedValue({quiz_id:"q", assistance_used:true,hint_text:"服务端提示"});
+  vi.mocked(api.requestQuizHint).mockResolvedValue({quiz_id:"q", assistance_used:true,hint_text:"服务端提示",
+    hint_level:1,max_hints:3,hints_given:["服务端提示"],has_more_hints:true});
   let finish!: (result: QuizResult) => void;
   vi.mocked(api.submitQuiz).mockReturnValue(new Promise(resolve => {finish = resolve;}));
   const {container} = render(<Page/>);
-  fireEvent.click(await screen.findByText("需要提示"));
+  fireEvent.click(await screen.findByText("需要提示 (1/3)"));
   await screen.findByText("服务端提示");
   expect(screen.getByText(/本次记为受助练习/)).toBeTruthy();
-  expect(api.requestQuizHint).toHaveBeenCalledWith("q");
+  expect(api.requestQuizHint).toHaveBeenCalledWith("q", 1);
   fireEvent.change(screen.getByLabelText("你的答案"),{target:{value:"回答"}});
   const button = screen.getByText("提交作答");
   fireEvent.click(button);

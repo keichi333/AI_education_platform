@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, CircleDot, CircleX, Lightbulb } from "lucide-react";
 import type { CriterionResult, QuizCardPublic, QuizSubmission } from "../../types/tutor";
+import { quizHints } from "../../lib/quizHints";
 import type { Controller } from "../../lib/useStudio";
 import MarkdownMath, { InlineMath } from "../common/MarkdownMath";
 
@@ -44,6 +45,8 @@ export default function QuizCard({ quiz, messageId, blockId, controller, canCont
   const [answer, setAnswer] = useState("");
   const pending = useRef<QuizSubmission | null>(null);
   const { grade, hint, busy, operation, send } = controller;
+  const { hints, max, next } = quizHints(quiz);
+  const exhausted = hints.length >= max;
   const graded = quiz.status === "graded";
   const awaiting = quiz.status === "awaiting_input";
   const math = (content: string, suffix: string) => <MarkdownMath content={content}
@@ -70,11 +73,15 @@ export default function QuizCard({ quiz, messageId, blockId, controller, canCont
       quiz.user_answer && <p className="student">{quiz.user_answer}</p>}
     {quiz.assistance_used && <div className="hint">
       <small>已使用提示，本次记为受助练习</small>
-      {quiz.hint_text && math(quiz.hint_text, "hint")}
+      <ol aria-live="polite">{hints.map((hintText, i) => <li key={i}>
+        <strong><span className="font-mono">{String(i+1).padStart(2, "0")}</span> {["轻点拨", "核心线索", "分步拆解"][i]}</strong>
+        {math(hintText, i === 0 ? "hint" : "hint-" + (i+1))}
+      </li>)}</ol>
     </div>}
     {awaiting && <div className="spread">
-      <button className="link" disabled={busy || !!quiz.hint_text} onClick={() => hint(quiz)}>
-        <Lightbulb size={16}/>{operation === "hint" ? "获取提示中…" : "需要提示"}
+      <button className="link" disabled={busy || operation === "hint" || exhausted} onClick={() => hint(quiz)}>
+        <Lightbulb size={16}/>{operation === "hint" ? "获取提示中…" :
+          `${exhausted ? "已展示全部提示" : hints.length ? "更进一步提示" : "需要提示"} (${next}/${max})`}
       </button>
       <button className="primary" disabled={busy || !answer.trim()} onClick={submit}>
         {operation === "grade" ? "判题中…" : "提交作答"}

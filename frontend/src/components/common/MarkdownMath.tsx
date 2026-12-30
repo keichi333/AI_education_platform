@@ -7,13 +7,11 @@ import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 import katex from "katex";
 
-export interface MarkdownMathProps {
+export type MarkdownMathProps = {
   content: string;
-  messageId: string;
-  blockId: string;
   isStreaming?: boolean;
   className?: string;
-}
+} & ({ messageId: string; blockId: string } | { messageId?: never; blockId?: never });
 
 const remarkPlugins = [remarkMath, remarkGfm];
 const rehypePlugins = [rehypeKatex];

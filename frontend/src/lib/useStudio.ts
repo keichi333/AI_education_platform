@@ -5,6 +5,7 @@ import {
   getPath, getReviewQueue, getSessionMessages, peekQuiz, popRemediation, pushRemediation,
   requestQuizHint, selectKp, submitQuiz, updateReviewSettings,
 } from "./api";
+import { quizHints } from "./quizHints";
 import { streamThread, type PendingBlock } from "./streamThread";
 import type {
   ChatMessagePublic, IngestResponse, KPStatePublic, PathSnapshot, QuizCardPublic, QuizSubmission,
@@ -240,9 +241,13 @@ export function useStudio(pathId: string, initial?: IngestResponse) {
   }
 
   function hint(quiz: QuizCardPublic) {
+    const { hints, max, next } = quizHints(quiz);
+    if (quiz.status !== "awaiting_input" || hints.length >= max) return;
     return run("hint", async signal => {
-      const result = await requestQuizHint(quiz.quiz_id);
-      if (!signal.aborted) setData(prev => prev && updateQuiz(prev, { ...quiz, ...result }));
+      const { hint_text, hints_given, max_hints } = await requestQuizHint(quiz.quiz_id, next);
+      if (!signal.aborted) setData(prev => prev && updateQuiz(prev, {
+        ...quiz, hint_text, hints_given, max_hints, assistance_used: true,
+      }));
     });
   }
 

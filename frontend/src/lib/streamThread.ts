@@ -92,7 +92,8 @@ export async function streamThread(request: TurnRequest, target: Handlers) {
       case "done":
         done = true;
         pending();
-        return update(m => ({ ...m, decision: event.data.decision, status: "completed" }));
+        return update(m => ({ ...m, decision: event.data.decision, status: "completed",
+          source_chunk_ids: event.data.source_chunk_ids ?? m.source_chunk_ids }));
     }
   }
   try {

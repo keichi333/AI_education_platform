@@ -2,7 +2,9 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, BookOpen, ChevronsRight, CornerUpLeft, GraduationCap } from "lucide-react";
 import FeynmanRecallCard from "../feynman/FeynmanRecallCard";
 import FeynmanDiffView from "../feynman/FeynmanDiffView";
-import type { FeynmanDiffPayload, InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
+import SourceCitationPopover from "../common/SourceCitationPopover";
+import FeynmanPersonaCard from "../feynman/FeynmanPersonaCard";
+import type { FeynmanPersonaPayload, FeynmanDiffPayload, InteractiveWidgetPayload, PublicDecisionSummary, QuizCardPublic, StepSvgPayload, WidgetAnchor } from "../../types/tutor";
 import StepSvgViewer from "../visuals/StepSvgViewer";
 import SandboxWidgetViewer from "../visuals/SandboxWidgetViewer";
 import type { Controller, Studio } from "../../lib/useStudio";
@@ -79,6 +81,7 @@ function Composer({ controller }: { controller: Controller }) {
 const loadingLabels = {
   step_svg: "正在绘制分步图解…",
   interactive_widget: "正在构建交互实验…",
+  feynman_persona: "正在邀请初学同伴提问…",
   feynman_diff: "正在绘制对照图解…",
 };
 
@@ -179,6 +182,9 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
     {point && state && <div className="context reading-width">
       <div className="min-w-0"><small>{module?.name}</small><h2>{point.name}</h2></div>
       <span>{stages[state.learning_stage]}</span>
+      {!!point.source_chunk_ids?.length && !(recall && !recall.assistance_used) &&
+        data.session.interaction_state !== "awaiting_quiz" &&
+        <SourceCitationPopover courseId={data.course.id} chunkIds={point.source_chunk_ids} label="教材原文"/>}
       {!course_completed && !state.deferred && state.annotation !== "mastered" &&
         <button className="link" disabled={busy || !!active_quiz} onClick={() => select(point.id,"defer")}>
           暂缓跳过 <ChevronsRight size={15}/>
@@ -212,12 +218,20 @@ export default function TeachingStream({ data, controller, onOpenBranchFromWidge
           {teacher && <header className="turn-header">
             <div className="turn-role"><span className="mentor-icon" aria-label="AI 导师"><GraduationCap size={16}/></span>
             <span className="action-pill">{label}</span></div>
+            {m.status === "completed" && !masked(index) && !!m.source_chunk_ids?.length &&
+              (action === "EXPLAIN_CONCEPT" || action === "REMEDIATE_PREREQ") &&
+              !m.blocks.some(b => b.type === "quiz_card" || b.type === "feynman_persona") &&
+              <SourceCitationPopover courseId={data.course.id} chunkIds={m.source_chunk_ids}/>}
             {m.decision && <Decision value={m.decision}/>}
           </header>}
           {m.content_md && <MarkdownMath content={m.content_md} isStreaming={m.status === "streaming"}
             messageId={m.id} blockId="body" />}
           {m.blocks.map(b => {
             if (b.schema_version !== 1) return null;
+            if (b.type === "feynman_persona") {
+              return <FeynmanPersonaCard key={b.block_id} messageId={m.id} blockId={b.block_id}
+                payload={b.payload as unknown as FeynmanPersonaPayload}/>;
+            }
             if (b.type === "feynman_diff") {
               return <FeynmanDiffView key={b.block_id} messageId={m.id} blockId={b.block_id}
                 payload={b.payload as unknown as FeynmanDiffPayload}/>;

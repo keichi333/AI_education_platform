@@ -1,6 +1,6 @@
 import type {
   BranchPublic, CreateBranchRequest, ResolveBranchResponse, SessionAnalyticsPublic,
-  CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
+  CourseChunksResponse, CourseSummary, Health, IngestRequest, IngestResponse, PathSnapshot,
   CommitPathRequest, LongTermProfilePublic, PreviewPathPublic,
   QuizHint, QuizResult, QuizSubmission, ReviewQueueResponse, ReviewStrategyId, Sample, SelectKpRequest,
   PushRemediationRequest, SelectKpResponse, SessionMessagesSnapshot, WidgetTelemetry,
@@ -118,8 +118,12 @@ export const getSessionMessages = (sessionId: string, threadId = "main") =>
     `/sessions/${encodeURIComponent(sessionId)}/messages?thread_id=${encodeURIComponent(threadId)}`,
   );
 
-export const requestQuizHint = (quizId: string) =>
-  request<QuizHint>(`/quizzes/${encodeURIComponent(quizId)}/hint`, { method: "POST" });
+export const requestQuizHint = (quizId: string, level?: number) =>
+  request<QuizHint>(`/quizzes/${encodeURIComponent(quizId)}/hint`,
+    level === undefined ? { method: "POST" } : post({ level }));
+
+export const getCourseChunks = (courseId: string, ids: string[]) =>
+  request<CourseChunksResponse>(`/courses/${encodeURIComponent(courseId)}/chunks?ids=${encodeURIComponent(ids.join(","))}`);
 
 export const submitQuiz = (quizId: string, payload: QuizSubmission) =>
   request<QuizResult>(`/quizzes/${encodeURIComponent(quizId)}/submit`, post(payload));

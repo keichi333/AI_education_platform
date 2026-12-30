@@ -86,7 +86,7 @@ export default function LearnerStatusPanel({ data, select, busy, children, revie
           : "尚未安排"}</dd>
         <dt>已复习次数</dt><dd>{retention.review_count} 次</dd>
       </dl>}
-      <div className="spread"><h3>复习策略</h3><small className="font-mono">FSRS-5</small></div>
+      <div className="spread"><h3>复习策略</h3><small className="font-mono">FSRS-6</small></div>
       <div className="segments review-strategies" role="group" aria-label="复习策略" aria-busy={savingReview}>
         {strategies.map(({ id, name }) => <button key={id} aria-pressed={activeStrategy === id}
           disabled={savingReview || activeStrategy === id} onClick={() => setReviewStrategy(id)}>
